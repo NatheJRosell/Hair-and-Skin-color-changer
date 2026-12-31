@@ -18,7 +18,15 @@ struct ShState {
     ShSide before;                        // what Backspace goes back to
     int menu_key = VK_F7;
     bool binding = false, key_changed = false;  // waiting for the new menu key; it was just chosen
+    std::vector<std::wstring> history;    // the last colours kept in the picker, newest first
+    bool history_changed = false;
+    int drag = 0;                         // what the held mouse button moves: one of ShDrag
+    float drag_x = 0;                     // where the mouse was, while it turns the view
+    float view_w = 1920, view_h = 1080;   // the size the menu is drawn at, told by the draw
+    float yaw = 0, dist = 1.3f;           // the camera around the character (degrees, 0 = in front) and how far
 };
+enum ShDrag { SH_DRAG_NONE, SH_DRAG_WHEEL, SH_DRAG_SQUARE, SH_DRAG_VIEW };
+enum class ShMouse { Down, Move, Up, Wheel };
 ShState g_shm;
 
 struct ShPreset {
@@ -92,79 +100,50 @@ std::string sh_key_name(int vk)
     return "Key " + std::to_string(vk);
 }
 
-void VISE_CALL sh_on_key(void*, uint32_t vk, int32_t down, uint32_t mods)
+// ---- what keys and mouse do. All of these are called with g_shm.lock held. -------------------------------------------
+void sh_apply_picker()
 {
-    if (!down)
+    sh_set_hair(g_shm.side[g_shm.who], g_shm.part, sh_hex(g_shm.h, g_shm.sat, g_shm.val));
+    g_shm.dirty = true;
+}
+void sh_picker_close(bool keep_it)
+{
+    if (!g_shm.picking)
         return;
-    std::lock_guard<std::mutex> hold(g_shm.lock);
-    const bool repeat = (mods & VISE_KEY_MOD_REPEAT) != 0;
-    if (g_shm.binding) {  // the next key is the new menu key; Esc or Backspace leave it as it was
-        if (repeat)
-            return;
-        if (vk == VK_ESCAPE || vk == VK_BACK)
-            g_shm.binding = false;
-        else if (!sh_key_taken(vk))
-            g_shm.menu_key = static_cast<int>(vk), g_shm.binding = false, g_shm.key_changed = true;
-        return;
-    }
-    if (static_cast<int>(vk) == g_shm.menu_key) {
-        if (!repeat)
-            g_shm.open = !g_shm.open;
-        return;
-    }
-    if (!g_shm.open)
-        return;
-    if (g_shm.picking) {
-        ShSide& s = g_shm.side[g_shm.who];
-        const bool fine = (mods & VISE_KEY_MOD_SHIFT) != 0;
-        const int step = fine ? 1 : 4;
-        if (vk == VK_BACK) {  // as it was before
-            for (int i = 0; i < 4; ++i)
-                s.hair[i] = g_shm.before.hair[i];
-            g_shm.picking = false, g_shm.dirty = true;
-            return;
-        }
-        if (vk == VK_RETURN) {
-            if (!repeat)
-                g_shm.picking = false;
-            return;
-        }
-        if (vk == VK_LEFT || vk == VK_NUMPAD4)
-            g_shm.sat = std::max(0, g_shm.sat - step);
-        else if (vk == VK_RIGHT || vk == VK_NUMPAD6)
-            g_shm.sat = std::min(100, g_shm.sat + step);
-        else if (vk == VK_UP || vk == VK_NUMPAD8)
-            g_shm.val = std::min(100, g_shm.val + step);
-        else if (vk == VK_DOWN || vk == VK_NUMPAD2)
-            g_shm.val = std::max(0, g_shm.val - step);
-        else if (vk == 'Q')
-            g_shm.h = (g_shm.h + 360 - (fine ? 1 : 6)) % 360;
-        else if (vk == 'E')
-            g_shm.h = (g_shm.h + (fine ? 1 : 6)) % 360;
-        else
-            return;
-        sh_set_hair(s, g_shm.part, sh_hex(g_shm.h, g_shm.sat, g_shm.val));
+    g_shm.picking = false, g_shm.drag = SH_DRAG_NONE;
+    ShSide& s = g_shm.side[g_shm.who];
+    std::wstring now, was;
+    const bool same = sh_get_hair(s, g_shm.part, now);
+    if (!keep_it) {
+        for (int i = 0; i < 4; ++i)
+            s.hair[i] = g_shm.before.hair[i];
         g_shm.dirty = true;
         return;
     }
-    if (vk == VK_BACK) {
-        g_shm.open = false;
-        return;
+    const bool changed = sh_get_hair(g_shm.before, g_shm.part, was) != same || !sh_ui::same_colour(now, was);
+    if (same && changed) {  // opened and closed without a change: not a colour that was used
+        sh_ui::remember(g_shm.history, now);
+        g_shm.history_changed = true;
     }
-    if (vk == VK_UP || vk == VK_NUMPAD8) {
-        g_shm.row = (g_shm.row + SH_ROWS - 1) % SH_ROWS;
-        return;
-    }
-    if (vk == VK_DOWN || vk == VK_NUMPAD2) {
-        g_shm.row = (g_shm.row + 1) % SH_ROWS;
-        return;
-    }
-    const int dir = vk == VK_LEFT || vk == VK_NUMPAD4 ? -1 : vk == VK_RIGHT || vk == VK_NUMPAD6 ? 1 : 0;
-    const bool enter = vk == VK_RETURN && !repeat;
-    if (!dir && !enter)
-        return;
+}
+void sh_picker_load(const std::wstring& hex)
+{
+    unsigned r = 0, g = 0, b = 0;
+    if (swscanf(hex.c_str(), L"#%2x%2x%2x", &r, &g, &b) == 3)
+        hc_hsv(static_cast<int>(r), static_cast<int>(g), static_cast<int>(b), g_shm.h, g_shm.sat, g_shm.val);
+}
+void sh_menu_toggle()
+{
+    if (g_shm.open) {
+        sh_picker_close(true);
+        g_shm.open = false, g_shm.binding = false, g_shm.drag = SH_DRAG_NONE;
+    } else
+        g_shm.open = true, g_shm.yaw = 0, g_shm.dist = 1.3f;  // in front of the character again
+}
+// the chosen row: dir -1 or 1 changes it, enter presses it
+void sh_act(int dir, bool enter, int step, bool repeat)
+{
     ShSide& s = g_shm.side[g_shm.who];
-    const int step = (mods & VISE_KEY_MOD_SHIFT) ? 1 : 5;
     auto cycle = [&](std::wstring& hex) {
         int i = sh_preset_of(hex);
         i = i < 0 ? 0 : (i + dir + SH_PRESET_COUNT) % SH_PRESET_COUNT;
@@ -196,9 +175,7 @@ void VISE_CALL sh_on_key(void*, uint32_t vk, int32_t down, uint32_t mods)
         if (enter) {
             std::wstring hex;
             sh_get_hair(s, g_shm.part, hex);
-            unsigned r = 0, g = 0, b = 0;
-            if (swscanf(hex.c_str(), L"#%2x%2x%2x", &r, &g, &b) == 3)
-                hc_hsv(static_cast<int>(r), static_cast<int>(g), static_cast<int>(b), g_shm.h, g_shm.sat, g_shm.val);
+            sh_picker_load(hex);
             g_shm.before = s;
             g_shm.picking = true;
         }
@@ -218,12 +195,156 @@ void VISE_CALL sh_on_key(void*, uint32_t vk, int32_t down, uint32_t mods)
     }
 }
 
-// the hue wheel and, inside it to the right, the square of strength (across) and brightness (up)
-void sh_draw_picker(const vise_draw_api_v1* d, float x, float y, float k, int h, int sat, int val)
+// x and y: 0..1 across the game's window
+void sh_mouse(ShMouse what, float x, float y, int wheel, bool shift)
 {
-    const float w = 540 * k, ht = 300 * k;
+    std::lock_guard<std::mutex> hold(g_shm.lock);
+    if (what == ShMouse::Up) {
+        g_shm.drag = SH_DRAG_NONE;
+        return;
+    }
+    if (!g_shm.open || g_shm.binding)
+        return;
+    const sh_ui::Layout at(g_shm.view_h, SH_ROWS);
+    const float px = x * g_shm.view_w, py = y * g_shm.view_h;
+    const bool on_menu = at.menu().has(px, py), on_picker = g_shm.picking && at.picker().has(px, py);
+    int over = -1;
+    for (int i = 0; i < SH_ROWS; ++i)
+        if (at.row(i).has(px, py))
+            over = i;
+
+    if (what == ShMouse::Wheel) {
+        if (on_picker) {
+            g_shm.h = (g_shm.h + 360 + wheel * (shift ? 1 : 6)) % 360;
+            sh_apply_picker();
+        } else if (!on_menu)
+            g_shm.dist = std::clamp(g_shm.dist * (wheel > 0 ? 0.9f : 1.f / 0.9f), 0.6f, 3.5f);
+        else if (!g_shm.picking && (over == SH_TONE || over == SH_WARMTH || over == SH_PART || over == SH_HAIR || over == SH_BEARD))
+            g_shm.row = over, sh_act(wheel, false, shift ? 1 : 5, false);
+        return;
+    }
+    if (what == ShMouse::Down) {
+        if (on_picker) {
+            if (at.on_wheel(px, py))
+                g_shm.drag = SH_DRAG_WHEEL;
+            else if (at.square().has(px, py))
+                g_shm.drag = SH_DRAG_SQUARE;
+            else if (at.ok().has(px, py))
+                sh_picker_close(true);
+            else if (at.cancel().has(px, py))
+                sh_picker_close(false);
+            else
+                for (int i = 0; i < static_cast<int>(g_shm.history.size()); ++i)
+                    if (at.history(i).has(px, py)) {
+                        sh_picker_load(g_shm.history[i]);
+                        sh_set_hair(g_shm.side[g_shm.who], g_shm.part, g_shm.history[i]);  // the very same code, not a rounded one
+                        g_shm.dirty = true;
+                    }
+        } else if (on_menu) {
+            if (over < 0)
+                return;
+            sh_picker_close(true);  // a click in the list leaves the picker, keeping its colour
+            g_shm.row = over;
+            const bool value = over == SH_TONE || over == SH_WARMTH || over == SH_PART || over == SH_HAIR || over == SH_BEARD;
+            if (value) {
+                const int dir = at.less(over).has(px, py) ? -1 : at.more(over).has(px, py) ? 1 : 0;
+                if (dir)
+                    sh_act(dir, false, shift ? 1 : 5, false);
+            } else
+                sh_act(0, true, 0, false);
+        } else
+            g_shm.drag = SH_DRAG_VIEW, g_shm.drag_x = x;
+    }
+    if (g_shm.drag == SH_DRAG_WHEEL && g_shm.picking)
+        g_shm.h = at.hue_at(px, py), sh_apply_picker();
+    else if (g_shm.drag == SH_DRAG_SQUARE && g_shm.picking)
+        at.square_at(px, py, g_shm.sat, g_shm.val), sh_apply_picker();
+    else if (g_shm.drag == SH_DRAG_VIEW) {
+        g_shm.yaw = std::remainder(g_shm.yaw - (x - g_shm.drag_x) * 540.f, 360.f);  // the whole width: a turn and a half
+        g_shm.drag_x = x;
+    }
+}
+
+void VISE_CALL sh_on_key(void*, uint32_t vk, int32_t down, uint32_t mods)
+{
+    if (!down)
+        return;
+    std::lock_guard<std::mutex> hold(g_shm.lock);
+    const bool repeat = (mods & VISE_KEY_MOD_REPEAT) != 0;
+    if (g_shm.binding) {  // the next key is the new menu key; Esc or Backspace leave it as it was
+        if (repeat)
+            return;
+        if (vk == VK_ESCAPE || vk == VK_BACK)
+            g_shm.binding = false;
+        else if (!sh_key_taken(vk))
+            g_shm.menu_key = static_cast<int>(vk), g_shm.binding = false, g_shm.key_changed = true;
+        return;
+    }
+    if (static_cast<int>(vk) == g_shm.menu_key) {
+        if (!repeat)
+            sh_menu_toggle();
+        return;
+    }
+    if (!g_shm.open)
+        return;
+    const bool fine = (mods & VISE_KEY_MOD_SHIFT) != 0;
+    if (g_shm.picking) {
+        const int step = fine ? 1 : 4;
+        if (vk == VK_BACK) {  // as it was before
+            sh_picker_close(false);
+            return;
+        }
+        if (vk == VK_RETURN) {
+            if (!repeat)
+                sh_picker_close(true);
+            return;
+        }
+        if (vk == VK_LEFT || vk == VK_NUMPAD4)
+            g_shm.sat = std::max(0, g_shm.sat - step);
+        else if (vk == VK_RIGHT || vk == VK_NUMPAD6)
+            g_shm.sat = std::min(100, g_shm.sat + step);
+        else if (vk == VK_UP || vk == VK_NUMPAD8)
+            g_shm.val = std::min(100, g_shm.val + step);
+        else if (vk == VK_DOWN || vk == VK_NUMPAD2)
+            g_shm.val = std::max(0, g_shm.val - step);
+        else if (vk == 'Q')
+            g_shm.h = (g_shm.h + 360 - (fine ? 1 : 6)) % 360;
+        else if (vk == 'E')
+            g_shm.h = (g_shm.h + (fine ? 1 : 6)) % 360;
+        else
+            return;
+        sh_apply_picker();
+        return;
+    }
+    if (vk == VK_BACK) {
+        sh_menu_toggle();
+        return;
+    }
+    if (vk == 'Q' || vk == 'E') {  // turn around the character
+        g_shm.yaw = std::remainder(g_shm.yaw + (vk == 'Q' ? 1.f : -1.f) * (fine ? 3.f : 12.f), 360.f);
+        return;
+    }
+    if (vk == VK_UP || vk == VK_NUMPAD8) {
+        g_shm.row = (g_shm.row + SH_ROWS - 1) % SH_ROWS;
+        return;
+    }
+    if (vk == VK_DOWN || vk == VK_NUMPAD2) {
+        g_shm.row = (g_shm.row + 1) % SH_ROWS;
+        return;
+    }
+    const int dir = vk == VK_LEFT || vk == VK_NUMPAD4 ? -1 : vk == VK_RIGHT || vk == VK_NUMPAD6 ? 1 : 0;
+    const bool enter = vk == VK_RETURN && !repeat;
+    if (dir || enter)
+        sh_act(dir, enter, fine ? 1 : 5, repeat);
+}
+
+// the hue wheel and, inside it to the right, the square of strength (across) and brightness (up)
+void sh_draw_picker(const vise_draw_api_v1* d, const sh_ui::Layout& at, int h, int sat, int val, const std::vector<std::wstring>& history)
+{
+    const sh_ui::Rect p = at.picker();
+    const float x = p.x, y = p.y, k = at.k, w = p.w, ht = p.h;
     d->draw_rect(d->ctx, x, y, w, ht, 0.05f, 0.05f, 0.07f, 0.92f, 8 * k);
-    const float cx = x + 135 * k, cy = y + 140 * k, r0 = 78 * k, r1 = 112 * k;
+    const float cx = at.wheel_x(), cy = at.wheel_y(), r0 = at.wheel_inner(), r1 = at.wheel_outer();
     float c[3];
     for (int a = 0; a < 360; a += 2) {
         const float t = a * 3.14159265f / 180.f;
@@ -235,7 +356,7 @@ void sh_draw_picker(const vise_draw_api_v1* d, float x, float y, float k, int h,
     hc_rgb(h, sat, val, c);
     d->draw_rect(d->ctx, cx - 32 * k, cy - 32 * k, 64 * k, 64 * k, c[0], c[1], c[2], 1.f, 32 * k);
 
-    const float qx = x + 280 * k, qy = y + 28 * k, q = 224 * k;
+    const float qx = at.square().x, qy = at.square().y, q = at.square().w;
     hc_rgb(h, 100, 100, c);
     if (d->size >= offsetof(vise_draw_api_v1, destroy_canvas) + sizeof(void*) && d->draw_rect_gradient) {
         d->draw_rect_gradient(d->ctx, qx, qy, q, q, 1, 1, 1, 1, c[0], c[1], c[2], 1, VISE_GRADIENT_HORIZONTAL);
@@ -250,8 +371,23 @@ void sh_draw_picker(const vise_draw_api_v1* d, float x, float y, float k, int h,
     }
     const float px = qx + q * sat / 100.f, py = qy + q * (100 - val) / 100.f, dot = val > 60 && sat < 40 ? 0.f : 1.f;
     d->draw_rect_outline(d->ctx, px - 7 * k, py - 7 * k, 14 * k, 14 * k, dot, dot, dot, 1.f, 7 * k, 2.5f * k);
-    const std::string help = "Arrows: square   Q/E: wheel   Shift: fine   Enter: OK   Backspace: cancel";
-    d->draw_text(d->ctx, x + 16 * k, y + 270 * k, vise_str_view_t{help.data(), help.size()}, 0.8f * k, 0.75f, 0.75f, 0.8f, 1.f, VISE_TEXT_ALIGN_LEFT);
+    auto say = [&](float tx, float ty, const std::string& s, float size, float shade, int align) {
+        d->draw_text(d->ctx, tx, ty, vise_str_view_t{s.data(), s.size()}, size * k, shade, shade, shade, 1.f, align);
+    };
+    say(at.history(0).x, y + 268 * k, "Recent colors", 0.85f, 0.9f, VISE_TEXT_ALIGN_LEFT);
+    for (int i = 0; i < sh_ui::HISTORY; ++i) {
+        const sh_ui::Rect r = at.history(i);
+        unsigned cr = 0, cg = 0, cb = 0;
+        if (i < static_cast<int>(history.size()) && swscanf(history[i].c_str(), L"#%2x%2x%2x", &cr, &cg, &cb) == 3)
+            d->draw_rect(d->ctx, r.x, r.y, r.w, r.h, cr / 255.f, cg / 255.f, cb / 255.f, 1.f, 4 * k);
+        else
+            d->draw_rect(d->ctx, r.x, r.y, r.w, r.h, 1.f, 1.f, 1.f, 0.08f, 4 * k);  // still empty
+    }
+    for (const auto& [r, name] : {std::pair{at.ok(), "OK"}, std::pair{at.cancel(), "Cancel"}}) {
+        d->draw_rect(d->ctx, r.x, r.y, r.w, r.h, 0.85f, 0.25f, 0.55f, 0.55f, 4 * k);
+        say(r.x + r.w / 2, r.y + 5 * k, name, 1.f, 1.f, VISE_TEXT_ALIGN_CENTER);
+    }
+    say(x + 16 * k, y + 342 * k, "Mouse or arrows: square   Q/E: wheel   Shift: fine   Enter: OK   Backspace: cancel", 0.75f, 0.75f, VISE_TEXT_ALIGN_LEFT);
 }
 
 void VISE_CALL sh_on_hud(void*, const vise_draw_api_v1* d)
@@ -262,16 +398,20 @@ void VISE_CALL sh_on_hud(void*, const vise_draw_api_v1* d)
     int row = 0, who = 0, key = 0;
     bool keep = true, binding = false, picking = false;
     int part = 0, ph = 0, ps = 0, pv = 0;
+    std::vector<std::wstring> history;
     {
         std::lock_guard<std::mutex> hold(g_shm.lock);
+        g_shm.view_w = d->viewport_width, g_shm.view_h = d->viewport_height;
         if (!g_shm.open)
             return;
         row = g_shm.row, who = g_shm.who, keep = g_shm.keep, key = g_shm.menu_key, binding = g_shm.binding;
         picking = g_shm.picking, part = g_shm.part, ph = g_shm.h, ps = g_shm.sat, pv = g_shm.val;
         s = g_shm.side[who];
+        history = g_shm.history;
     }
-    const float k = std::max(0.75f, d->viewport_height / 1080.f);
-    const float x = 40 * k, y = 120 * k, w = 430 * k, line = 36 * k;
+    const sh_ui::Layout at(d->viewport_height, SH_ROWS);
+    const float k = at.k;
+    const float x = at.menu().x, y = at.menu().y, w = at.menu().w, line = 36 * k;
     auto text = [&](float tx, float ty, const std::string& t, float shade, int align) {
         d->draw_text(d->ctx, tx, ty, vise_str_view_t{t.data(), t.size()}, 1.15f * k, shade, shade, shade, 1.f, align);
     };
@@ -298,21 +438,25 @@ void VISE_CALL sh_on_hud(void*, const vise_draw_api_v1* d)
         if (i == row)
             d->draw_rect(d->ctx, x + 8 * k, ry - 4 * k, w - 16 * k, line - 4 * k, 0.85f, 0.25f, 0.55f, 0.55f, 4 * k);
         text(x + 16 * k, ry + 3 * k, labels[i], 0.95f, VISE_TEXT_ALIGN_LEFT);
-        text(x + w - 52 * k, ry + 3 * k, values[i], 1.f, VISE_TEXT_ALIGN_RIGHT);
+        text(x + w - 76 * k, ry + 3 * k, values[i], 1.f, VISE_TEXT_ALIGN_RIGHT);
+        if (i == SH_TONE || i == SH_WARMTH || i == SH_PART || i == SH_HAIR || i == SH_BEARD) {  // for the mouse
+            text(at.less(i).x + 15 * k, ry + 3 * k, "<", 0.8f, VISE_TEXT_ALIGN_CENTER);
+            text(at.more(i).x + 15 * k, ry + 3 * k, ">", 0.8f, VISE_TEXT_ALIGN_CENTER);
+        }
         const std::wstring* hex = i == SH_HAIR && same ? &chosen : i == SH_BEARD ? &s.beard : nullptr;
         unsigned r = 0, g = 0, b = 0;
         if (hex && swscanf(hex->c_str(), L"#%2x%2x%2x", &r, &g, &b) == 3)
-            d->draw_rect(d->ctx, x + w - 42 * k, ry + 2 * k, 24 * k, 22 * k, r / 255.f, g / 255.f, b / 255.f, 1.f, 3 * k);
+            d->draw_rect(d->ctx, x + w - 66 * k, ry + 2 * k, 24 * k, 22 * k, r / 255.f, g / 255.f, b / 255.f, 1.f, 3 * k);
     }
     for (int i = 0; i < 4; ++i) {  // the four parts side by side, roots first, beside "Hair part"
         unsigned r = 0, g = 0, b = 0;
         if (swscanf(s.hair[i].c_str(), L"#%2x%2x%2x", &r, &g, &b) == 3)
-            d->draw_rect(d->ctx, x + w - 190 * k + i * 16 * k, y + line * (SH_PART + 1.2f) + 4 * k, 14 * k, 18 * k, r / 255.f, g / 255.f, b / 255.f, 1.f, 2 * k);
+            d->draw_rect(d->ctx, x + w - 204 * k + i * 16 * k, y + line * (SH_PART + 1.2f) + 4 * k, 14 * k, 18 * k, r / 255.f, g / 255.f, b / 255.f, 1.f, 2 * k);
     }
     if (picking && d->draw_line && d->draw_rect_outline)
-        sh_draw_picker(d, x + w + 16 * k, y, k, ph, ps, pv);
+        sh_draw_picker(d, at, ph, ps, pv, history);
     const std::string help = binding ? "Press the new menu key (Esc cancels)"
-                                     : "Up/Down select  Left/Right change  " + sh_key_name(key) + "/Backspace close";
+                                     : "Q/E or drag: turn   Wheel: zoom   " + sh_key_name(key) + "/Backspace: close";
     d->draw_text(d->ctx, x + 16 * k, y + line * (SH_ROWS + 1.4f), vise_str_view_t{help.data(), help.size()}, 0.85f * k, 0.65f, 0.65f, 0.7f, 1.f,
                  VISE_TEXT_ALIGN_LEFT);
 }
@@ -382,6 +526,11 @@ void sh_file_tick()
         WritePrivateProfileStringW(L"menu", L"key", std::to_wstring(g_shm.menu_key).c_str(), ini.c_str());
         seen = stamp();
     }
+    if (g_shm.history_changed) {  // saved also with "keep" off: it is not what the character wears
+        g_shm.history_changed = false;
+        WritePrivateProfileStringW(L"menu", L"history", sh_ui::join(g_shm.history).c_str(), ini.c_str());
+        seen = stamp();
+    }
     if (g_shm.dirty) {
         g_shm.dirty = false;
         save_at = g_shm.keep ? g_now + 0.5 : -1;  // half a second after the last press, not at every step of a slider
@@ -402,6 +551,9 @@ void sh_file_tick()
     g_shm.keep = GetPrivateProfileIntW(L"menu", L"keep", 1, ini.c_str()) != 0;
     const int key = static_cast<int>(GetPrivateProfileIntW(L"menu", L"key", VK_F7, ini.c_str()));
     g_shm.menu_key = key > 0 && key < 256 ? key : VK_F7;
+    wchar_t history[64] = {};
+    GetPrivateProfileStringW(L"menu", L"history", L"", history, 64, ini.c_str());
+    g_shm.history = sh_ui::split(history);
     if (!first || g_shm.keep) {  // with "keep" off the game starts with the original colours
         g_shm.side[0] = sh_read_side(ini, L"lucia");
         g_shm.side[1] = sh_read_side(ini, L"jason");
@@ -489,6 +641,7 @@ HcCol sh_hair(const ShSide& s, int who)
 vise_handle_t g_sh_hud{}, g_sh_key{};
 bool g_sh_hud_on = false, g_sh_key_on = false;
 
+void sh_mouse_start();  // skin_hair_mouse.inc
 void sh_menu_start()
 {
     static bool tried = false;
@@ -501,6 +654,8 @@ void sh_menu_start()
     if (g_sh_hud_on)  // no keys for a menu nobody can see
         key = g_host.register_key(sh_on_key, nullptr, &g_sh_key);
     g_sh_key_on = key == VISE_OK;
+    if (g_sh_hud_on && g_sh_key_on)
+        sh_mouse_start();
     logf("menu: %s (draw %d, keys %d)", g_sh_hud_on && g_sh_key_on ? "ready" : "not available, use the ini file", static_cast<int>(hud), static_cast<int>(key));
 }
 
@@ -513,15 +668,18 @@ void sh_menu_stop()
     g_sh_key_on = g_sh_hud_on = false;
 }
 
-// while the menu is open the arrows do not also work the phone
-void sh_menu_hold_phone()
+// While the menu is open the game gets no controls: a click must not throw a punch, the mouse must not turn the game's
+// camera and the arrows must not work the phone. Pausing (199, 200) stays.
+void sh_menu_hold_controls()
 {
     {
         std::lock_guard<std::mutex> hold(g_shm.lock);
         if (!g_shm.open)
             return;
     }
-    for (const int action : {27, 38, 44, 51, 172, 173, 174, 175, 176, 177}) {
+    for (int action = 0; action <= 360; ++action) {
+        if (action == 199 || action == 200)
+            continue;
         vise::NativeCall nc{};
         nc.push_i32(0);
         nc.push_i32(action);

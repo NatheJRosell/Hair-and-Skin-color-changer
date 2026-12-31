@@ -79,6 +79,7 @@ namespace slot_build {bool current();}
 #include "core/favorites.hpp"
 #include "core/kept_rows.hpp"
 #include "core/gtafits_stars.hpp"
+#include "core/skin_hair_ui.hpp"
 #include "core/editor_options.hpp"
 #include "core/body_finish.hpp"
 #include "core/shape_library.hpp"
@@ -7230,6 +7231,8 @@ LookBackend1021::Key LookBackend1021::current() const
 #include "haircol_game.inc"
 #ifdef MODMEE_SKIN_HAIR_ONLY
 #include "skin_hair_menu.inc"
+#include "skin_hair_mouse.inc"
+#include "skin_hair_camera.inc"
 #include "skin_hair_only.inc"
 #endif
 #include "bed_look.inc"
@@ -8910,6 +8913,7 @@ extern "C" __declspec(dllexport) void core_shutdown()
 {
 #ifdef MODMEE_SKIN_HAIR_ONLY
     sh_menu_stop();  // first: no draw or key callback may be left pointing into this DLL
+    sh_mouse_stop();
 #endif
     clock_still::rests("Modmee is unloaded");
     played_npc::leave();

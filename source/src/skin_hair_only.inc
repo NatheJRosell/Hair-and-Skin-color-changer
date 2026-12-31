@@ -39,9 +39,12 @@ void sh_tick()
     }
     sh_menu_start();
     sh_file_tick();
-    if (in_load())
+    if (in_load()) {
+        sh_camera_off();
         return;
-    sh_menu_hold_phone();
+    }
+    sh_menu_hold_controls();
+    STEADY("menu camera", sh_camera_tick(););
 
     sh_own_tick();
     ShColours lucia, jason;

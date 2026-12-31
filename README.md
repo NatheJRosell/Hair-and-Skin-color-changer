@@ -28,9 +28,14 @@ plugins/
 
 Press **F7** in game (default).
 
+- While the menu is open the camera frames the character you are playing from the chest up, on the right side of the screen, and the game gets no controls (pause still works)
+- **Turn the character:** drag with the mouse on the picture, or Q/E. The mouse wheel zooms
+- **Mouse:** click a row to select or press it, use `<` `>` or the wheel over a row to change it
 - Up/Down selects a row, Left/Right changes it (hold Shift for steps of 1)
 - **Hair part** picks All, Roots, Upper, Middle or Tips. Parts left at Original keep the game's color
-- **Custom color** (Enter) opens a hue wheel and a color square: arrows move in the square, Q/E turn the wheel, Shift is fine steps, Enter keeps, Backspace cancels
+- **Custom color** opens a hue wheel and a color square: click or drag in them (or arrows for the square, Q/E for the wheel). OK or Enter keeps, Cancel or Backspace cancels
+- **Recent colors:** the last 5 colors you kept, under the wheel. Click one to use it again
+- The mouse needs the game in windowed or borderless mode
 - **Keep settings ON** saves your colors and applies them every time you play, while the mod is installed. **OFF** starts each game with the original colors
 - **Menu key:** press Enter on it, then press the key you want. If you forget it, set `key=118` (F7) in the ini file
 - The menu key or Backspace closes the menu
