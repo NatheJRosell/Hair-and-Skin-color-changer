@@ -68,6 +68,8 @@ If something does not work, open an issue and attach `plugins/SkinHairColor.log`
 
 ## Credits and license
 
+Made by [@NatheJRosell](https://github.com/NatheJRosell) (idea, direction and in-game testing), with code written by Claude.
+
 Based on [Modmee Character Editor](https://github.com/Modmee/modmee-character-editor) 0.43.8 by the Modmee contributors, modified in December 2026. The skin and hair techniques are their work. See `NOTICE.md` for further attributions.
 
 Licensed under GPL-3.0-or-later (see `LICENSE`). If you share a build or a modified version, share its source under the same license.
