@@ -8912,10 +8912,18 @@ extern "C" __declspec(dllexport) void core_tick(double dt)
 extern "C" __declspec(dllexport) void core_shutdown()
 {
 #ifdef MODMEE_SKIN_HAIR_ONLY
+    // Only what this build starts is stopped here. Naming the editor's other shutdowns would link all of the editor
+    // back into the DLL: its downloads, its helper programs and its keyboard hook.
     sh_menu_stop();  // first: no draw or key callback may be left pointing into this DLL
     sh_release_player();
     sh_mouse_stop();
-#endif
+    sh_camera_off();
+    sk_shutdown();  // no game thread in our sorter callback
+    hc_shutdown();  // the hair gets the game's own colour names back
+    cv_hook_release();  // the menu camera's view hook calls nothing from now on
+    g_prep.stop();
+    g_disk.stop();
+#else
     clock_still::rests("Modmee is unloaded");
     played_npc::leave();
     look_service::leave(true);  // nobody calls into a core that is gone
@@ -8993,6 +9001,7 @@ extern "C" __declspec(dllexport) void core_shutdown()
 #endif
     ini_settle();
     g_disk.stop();
+#endif
     logf("core unloaded");
     if (g_log)
         fclose(g_log);

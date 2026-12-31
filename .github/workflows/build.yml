@@ -1,7 +1,7 @@
 name: build
 on:
   push:
-    branches: [main]
+    branches: [main, slim]
   workflow_dispatch:
 jobs:
   build:
@@ -28,6 +28,20 @@ jobs:
           Copy-Item SkinHairColor.ini out/plugins
           Copy-Item LICENSE,NOTICE.md,README.md out
           if (!(Test-Path out/plugins/SkinHairColor.asi) -or !(Test-Path out/plugins/SkinHairColor_core/SkinHairColor_core.dll)) { throw "missing build output" }
+      - name: Report what the built files import
+        shell: bash
+        run: |
+          pip install --quiet pefile
+          python - <<'PY'
+          import pefile, pathlib
+          for f in sorted(pathlib.Path('out/plugins').rglob('*')):
+              if f.suffix not in ('.asi', '.dll'): continue
+              pe = pefile.PE(str(f))
+              dlls = {e.dll.decode(): [i.name.decode() for i in e.imports if i.name] for e in pe.DIRECTORY_ENTRY_IMPORT}
+              watch = ('WinHttp', 'CreateProcess', 'ShellExecute', 'SetWindowsHook', 'ClipCursor', 'SuspendThread', 'VirtualProtect', 'IsDebuggerPresent')
+              hits = sorted({n for names in dlls.values() for n in names if n.startswith(watch)})
+              print(f"::notice title={f.name}::{f.stat().st_size} bytes; DLLs: {', '.join(sorted(dlls))}; watched: {', '.join(hits) or 'none'}")
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: SkinHairColor
