@@ -28,7 +28,7 @@ plugins/
 
 Press **F7** in game (default).
 
-- While the menu is open the camera frames the character you are playing from the chest up, on the right side of the screen, and the game gets no controls (pause still works)
+- While the menu is open the camera frames the character you are playing from the chest up, on the right side of the screen. The character stands still and looks ahead, and actions are blocked (pause still works)
 - **Turn the character:** drag with the mouse on the picture, or Q/E. The mouse wheel zooms
 - **Mouse:** click a row to select or press it, use `<` `>` or the wheel over a row to change it
 - Up/Down selects a row, Left/Right changes it (hold Shift for steps of 1)

@@ -668,22 +668,67 @@ void sh_menu_stop()
     g_sh_key_on = g_sh_hud_on = false;
 }
 
-// While the menu is open the game gets no controls: a click must not throw a punch, the mouse must not turn the game's
-// camera and the arrows must not work the phone. Pausing (199, 200) stays.
+// While the menu is open the character stands and looks ahead: no walking, attacking or turning the game's camera.
+// This game names its controls by the hash of their name (as cc_menu_controls in creator.inc does), not by GTA V's
+// numbers. A request lasts one frame, so nothing can stay blocked after the menu closes. Pausing is left alone.
+vise::NativeHandle g_sh_still{};  // whose head we hold, until it is given back
+
+void sh_release_player()
+{
+    const auto ped = g_sh_still;
+    g_sh_still = {};
+    if (ped.valid() && exists(ped))
+        ent_call(vise::natives::PED::SET_PED_CAN_HEAD_IK, ped, 1);
+}
+
 void sh_menu_hold_controls()
 {
+    bool open = false;
     {
         std::lock_guard<std::mutex> hold(g_shm.lock);
-        if (!g_shm.open)
-            return;
+        open = g_shm.open;
     }
-    for (int action = 0; action <= 360; ++action) {
-        if (action == 199 || action == 200)
-            continue;
+    if (!open) {
+        sh_release_player();
+        return;
+    }
+    static constexpr const char* GAME[] = {
+        "input_move_lr", "input_move_ud", "input_move_up_only", "input_move_down_only", "input_move_left_only",
+        "input_move_right_only", "input_look_lr", "input_look_ud", "input_look_behind", "input_next_camera",
+        "input_next_camera_alt", "input_sprint", "input_jump", "input_duck", "input_cover", "input_enter", "input_reload",
+        "input_aim", "input_attack", "input_melee_attack", "input_context", "input_context_secondary", "input_context_a",
+        "input_context_b", "input_phone", "input_map", "input_open_wheel_menu", "input_character_wheel",
+        "input_show_switch_character", "input_switch_character", "input_switch_character_alt", "input_vehicle_accelerate",
+        "input_vehicle_brake", "input_vehicle_move_lr", "input_vehicle_handbrake", "input_vehicle_exit",
+        "input_vehicle_attack", "input_frontend_up", "input_frontend_down", "input_frontend_left", "input_frontend_right",
+        "input_frontend_accept", "input_frontend_cancel",
+    };
+    static constexpr const char* MENUS[] = {  // game menus and scripts read group 2
+        "input_game_menu_up", "input_game_menu_down", "input_game_menu_left", "input_game_menu_right",
+        "input_game_menu_accept", "input_game_menu_cancel", "input_script_pad_up", "input_script_pad_down",
+        "input_script_pad_left", "input_script_pad_right",
+    };
+    auto disable = [](int group, const char* name) {
         vise::NativeCall nc{};
-        nc.push_i32(0);
-        nc.push_i32(action);
+        nc.push_i32(group);
+        nc.push_u32(cc_input_hash(name));
         nc.push_bool(true);
         call(vise::natives::PAD::DISABLE_CONTROL_ACTION, nc);
-    }
+    };
+    for (const char* name : GAME)
+        disable(0, name);
+    for (const char* name : MENUS)
+        disable(2, name);
+
+    // the head follows where the game's camera looks: not while the menu is open
+    const auto me = real_player_ped();
+    if (!me.valid() || !exists(me))
+        return;
+    if (g_sh_still.valid() && !same_h(g_sh_still, me))
+        sh_release_player();  // another character is played now
+    g_sh_still = me;
+    ent_call(vise::natives::PED::SET_PED_CAN_HEAD_IK, me, 0);
+    vise::NativeCall look{};
+    look.push_handle(me);
+    call(vise::natives::TASK::TASK_CLEAR_LOOK_AT, look);
 }

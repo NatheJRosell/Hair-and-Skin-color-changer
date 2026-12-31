@@ -8913,6 +8913,7 @@ extern "C" __declspec(dllexport) void core_shutdown()
 {
 #ifdef MODMEE_SKIN_HAIR_ONLY
     sh_menu_stop();  // first: no draw or key callback may be left pointing into this DLL
+    sh_release_player();
     sh_mouse_stop();
 #endif
     clock_still::rests("Modmee is unloaded");
