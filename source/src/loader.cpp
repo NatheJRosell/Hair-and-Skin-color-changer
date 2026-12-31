@@ -1,4 +1,4 @@
-// modmee.asi - the VISE plugin is only this loader. It runs modmee_core.dll (the actual
+// modmee.asi - the VISE plugin is only this loader. It runs SkinHairColor_core.dll (the actual
 // mod) from a fresh copy and swaps in a new build whenever that file changes, so the mod can be
 // updated while the game runs. VISE itself only loads plugins at game start.
 //
@@ -108,7 +108,7 @@ void set_paths(const std::filesystem::path& self)
     g_core_src = g_core_dir / (g_base + L"_core.dll");
 }
 
-// One setting of modmee.ini: the core reads the settings, and it may not be there. As there, the last line with the key counts, and
+// One setting of SkinHairColor.ini: the core reads the settings, and it may not be there. As there, the last line with the key counts, and
 // the file may be saved in every way Windows has for text (core/settings_text.hpp). false: it has no such line.
 bool ini_line(const char* form, char (&value)[24])
 {
@@ -131,7 +131,7 @@ bool ini_line(const char* form, char (&value)[24])
 }
 bool ini_on(const char* v) { return !strcmp(v, "1") || !strcmp(v, "true") || !strcmp(v, "on") || !strcmp(v, "yes"); }
 
-#include "last_start.inc"  // 0.42.7: modmee.log says how the last start ended
+#include "last_start.inc"  // 0.42.7: SkinHairColor.log says how the last start ended
 
 // #18: which VISE this is: the version from vise-bundle.json next to vise_core.dll (the runner bundle ships it;
 // vise_core.dll has no version resource), or "unknown" and why. `core` gets the path of vise_core.dll.
@@ -207,7 +207,7 @@ bool load_core(const CoreStamp& expected)
     BY_HANDLE_FILE_INFORMATION info{};
     const bool asked = GetFileInformationByHandle(file, &info) != 0;
     if (const CoreStamp inside{info.ftLastWriteTime, info.nFileSizeHigh, info.nFileSizeLow}; !asked || inside != expected) {
-        // 0.42.7: nobody can write it while it is held here. A drive that gives two answers for ever kept Modmee off without a word.
+        // 0.42.7: nobody can write it while it is held here. A drive that gives two answers for ever kept SkinHairColor off without a word.
         static CoreStamp before{};
         const bool steady = asked && inside == before && start_note::third(start_note::UNREADABLE, ERROR_SHARING_VIOLATION);
         before = inside;
@@ -262,7 +262,7 @@ bool load_core(const CoreStamp& expected)
     start_note::runs();
     if (!copied)
         start_note::stop(start_note::NOT_SAVING, err);
-    vise::Host(g_api).log(VISE_LOG_INFO, "[modmee] core loaded, init=0");
+    vise::Host(g_api).log(VISE_LOG_INFO, "[SkinHairColor] core loaded, init=0");
     return true;
 }
 
@@ -275,6 +275,7 @@ bool old_running() { return GetModuleHandleW(OLD_ASI) != nullptr; }
 
 void retire_old()
 {
+    return;  // SkinHairColor never touches another mod's files
     if (g_base == L"lucia_mandy")
         return;  // this is the old one under its old name
     std::error_code ec;
@@ -326,7 +327,7 @@ void VISE_CALL on_tick(void*, double dt)
             g_observing = false;
             if (!g_missing) {
                 logf("core file unavailable (error %lu) at %ls", error, g_core_src.c_str());
-                vise::Host(g_api).log(VISE_LOG_WARN, "[modmee] cannot read the core. Check plugins/modmee_core/modmee_core.dll");
+                vise::Host(g_api).log(VISE_LOG_WARN, "[SkinHairColor] cannot read the core. Check plugins/SkinHairColor_core/SkinHairColor_core.dll");
                 g_missing = true;
             }
             if (g_core && (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND)) {
@@ -339,7 +340,7 @@ void VISE_CALL on_tick(void*, double dt)
             const CoreStamp current{fa.ftLastWriteTime, fa.nFileSizeHigh, fa.nFileSizeLow};
             if ((g_core && current == g_loaded) || (!current.high && !current.low) || (fa.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
                 g_observing = false;
-                if (!g_core)  // 0.42.7: up to 0.42.6 not even modmee.log had a line about it
+                if (!g_core)  // 0.42.7: up to 0.42.6 not even SkinHairColor.log had a line about it
                     start_note::found(fa.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY ? start_note::NO_FILE : start_note::EMPTY);
             } else if (!g_observing || g_candidate != current) {
                 g_candidate = current;
@@ -354,7 +355,7 @@ void VISE_CALL on_tick(void*, double dt)
                     ++g_failures;
                     g_retry_after = now + (g_failures < 3 ? 2000 : 30000);
                     if (g_failures == 1)
-                        vise::Host(g_api).log(VISE_LOG_WARN, "[modmee] core load failed, retrying. See plugins/modmee.log");
+                        vise::Host(g_api).log(VISE_LOG_WARN, "[SkinHairColor] core load failed, retrying. See plugins/SkinHairColor.log");
                 }
             }
         }
@@ -363,11 +364,11 @@ void VISE_CALL on_tick(void*, double dt)
         g_core_tick(dt);
 }
 
-// VISE itself is what keeps Modmee off: too old, too new, or without something Modmee needs. The core never runs then, so it can
-// say nothing (offnote.inc is the note for another mod in the way), VISE sends no tick, and up to 0.42.5 only modmee.log told the
+// VISE itself is what keeps SkinHairColor off: too old, too new, or without something SkinHairColor needs. The core never runs then, so it can
+// say nothing (offnote.inc is the note for another mod in the way), VISE sends no tick, and up to 0.42.5 only SkinHairColor.log told the
 // player why F5 does nothing. Now a note over the game says it and names the VISE that is installed and the one that is needed.
 // It comes by itself, once per start of the game, on a thread of its own that ends with it. No key is read for it.
-// GUESS: how it looks over the game. The words and when it comes: tests/vise_note.py. modmee.ini vise_note=0: only the log.
+// GUESS: how it looks over the game. The words and when it comes: tests/vise_note.py. SkinHairColor.ini vise_note=0: only the log.
 namespace vise_note {
 constexpr ULONGLONG SETTLED_MS = 5000;  // the game's window has been in front for so long
 
@@ -376,7 +377,7 @@ struct Note {
     HMODULE self = nullptr;
 };
 
-bool wanted()  // on when modmee.ini does not say
+bool wanted()  // on when SkinHairColor.ini does not say
 {
     char v[24] = {};
     return !ini_line(" vise_note = %7[0-9a-z]", v) || ini_on(v);
@@ -396,19 +397,19 @@ std::wstring words(const vise_host_api_v1* host, const char* missing)
     const std::string version = vise_version(core);
     const std::wstring installed = L"Installed: VISE" + (version.rfind("unknown", 0) == 0 ? L", version unknown" : L" " + wide(version)) +
                                    (told ? L" (plugin interface " + std::to_wstring(major) + L"." + std::to_wstring(minor) + L")" : L"") + L"\n";
-    const wchar_t* off = L", so Modmee stays off and its keys do nothing.\n\n";
+    const wchar_t* off = L", so SkinHairColor stays off and its keys do nothing.\n\n";
     const wchar_t* needed = L"Needed: VISE 0.3.0 or newer (plugin interface 1.1 or a later 1.x)\n\n";
     const wchar_t* end = L"This note goes away by itself and does not come again until the next start.";
     if (told && major <= 1 && (major == 0 || minor < modmee::compat::editor_minor))
-        return std::wstring(L"This VISE is too old for Modmee") + off + installed + needed +
+        return std::wstring(L"This VISE is too old for SkinHairColor") + off + installed + needed +
                L"Close the game, install the newest VISE from github.com/letilav0/VISE and start the game again. If VISE came with your runner, "
                L"update the runner.\n\n" + end;
     if (told && major > 1)
-        return std::wstring(L"This VISE is newer than this Modmee knows") + off + installed + needed +
-               L"Get the newest Modmee. If there is none for this VISE yet, go back to the VISE you had before.\n\n" + end;
-    return L"This VISE does not give Modmee everything it needs (missing: " + wide(missing) + L")" + off + installed + needed +
+        return std::wstring(L"This VISE is newer than this SkinHairColor knows") + off + installed + needed +
+               L"Get the newest SkinHairColor. If there is none for this VISE yet, go back to the VISE you had before.\n\n" + end;
+    return L"This VISE does not give SkinHairColor everything it needs (missing: " + wide(missing) + L")" + off + installed + needed +
            L"Press F4. If VISE's own menu does not open either, VISE does not work with this game yet. Update VISE and the runner. If that does not "
-           L"help, please send us modmee.log from the plugins folder.\n\n" + end;
+           L"help, please send us SkinHairColor.log from the plugins folder.\n\n" + end;
 }
 
 HWND game_window()  // the game's window while it is in front (a small one belongs to whatever starts the game)
@@ -436,7 +437,7 @@ DWORD WINAPI run(LPVOID given)
         }
         const std::atomic<bool> quit{false};
         if (!start_note::g_began.load())  // (0.42.7: ScriptHook VI was refused, and VISE has started this file since)
-            note_window::show(game, {L"Modmee did not start", note->text.c_str()}, quit, false);
+            note_window::show(game, {L"SkinHairColor did not start", note->text.c_str()}, quit, false);
     }
     FreeLibraryAndExitThread(self, 0);  // VISE may have let go of this file long ago: the thread held it
     return 0;
@@ -447,7 +448,7 @@ void say_words(std::wstring text)
     if (!wanted())
         return;
     // once per start, also when VISE tries this file again (its plugin watch): the name goes with the process
-    const HANDLE once = CreateMutexW(nullptr, FALSE, (L"Local\\ModmeeViseNote_" + std::to_wstring(GetCurrentProcessId())).c_str());
+    const HANDLE once = CreateMutexW(nullptr, FALSE, (L"Local\\SkinHairColorViseNote_" + std::to_wstring(GetCurrentProcessId())).c_str());
     if (!once || GetLastError() == ERROR_ALREADY_EXISTS) {
         if (once)
             CloseHandle(once);
@@ -464,7 +465,7 @@ void say_words(std::wstring text)
     }
     note.release();  // the thread's
     CloseHandle(thread);
-    logf("a note on the screen says so when the game's window is in front (modmee.ini vise_note=0: none)");
+    logf("a note on the screen says so when the game's window is in front (SkinHairColor.ini vise_note=0: none)");
 }
 void say(const vise_host_api_v1* host, const char* missing) { say_words(words(host, missing)); }
 }  // namespace vise_note
@@ -482,8 +483,8 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID reserved)
 VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
 {
     if(g_api)return VISE_ERR_ALREADY_REGISTERED;
-    // #18 (12-11, "F5 does nothing", no modmee.log anywhere): the paths first, so a check that fails says which one in
-    // modmee.log (before, the loader returned without a word and VISE's list simply had no Modmee)
+    // #18 (12-11, "F5 does nothing", no SkinHairColor.log anywhere): the paths first, so a check that fails says which one in
+    // SkinHairColor.log (before, the loader returned without a word and VISE's list simply had no SkinHairColor)
     HMODULE self = nullptr;
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                        reinterpret_cast<LPCWSTR>(&on_tick), &self);
@@ -500,11 +501,11 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
     if (!tick || !natives) {
         logf("NOT STARTED: this VISE has no %s%s%s - %s. Check VISE in game. The offline host lacks game natives.", tick ? "" : "script_tick",
              !tick && !natives ? " and no " : "", natives ? "" : "natives", vise_text(host).c_str());
-        api.log(VISE_LOG_WARN, tick ? "[modmee] not started: VISE has no natives" : "[modmee] not started: VISE has no script_tick");
+        api.log(VISE_LOG_WARN, tick ? "[SkinHairColor] not started: VISE has no natives" : "[SkinHairColor] not started: VISE has no script_tick");
         vise_note::say(host, tick ? "natives" : natives ? "script_tick" : "script_tick and natives");
         return VISE_ERR_NOT_SUPPORTED;
     }
-    if (const auto st = vise::fill_info(info, "Modmee Character Editor", "0.4.4", "Modmee (built on KLVS and Z-ROX research)"); st != VISE_OK) {
+    if (const auto st = vise::fill_info(info, "SkinHairColor Character Editor", "1.0.0", "Based on Modmee Character Editor (GPL-3.0)"); st != VISE_OK) {
         logf("NOT STARTED: VISE refused the plugin's name (status %d) - %s", int(st), vise_text(host).c_str());
         vise_note::say(host, "its list of plugins");
         return st;
@@ -535,7 +536,7 @@ VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info)
         return st;
     }
     start_note::watch(" start_note = %7[0-9a-z]");
-    api.log(VISE_LOG_INFO, "[modmee] loader started");
+    api.log(VISE_LOG_INFO, "[SkinHairColor] loader started");
     return VISE_OK;
 }
 
@@ -593,15 +594,15 @@ extern "C" __declspec(dllexport) int shvi_plugin_load(const modmee::scripts::Hos
         set_paths(std::filesystem::path(path));
         const bool told=api && api->size>=8, off=told && api->size>=sizeof(Host) && api->major==1 && api->minor>=5 && api->blocked && api->blocked();
         const std::string has=told?std::to_string(api->major)+"."+std::to_string(api->minor):"unknown";
-        logf("NOT STARTED: ScriptHook VI %s (interface %s, %u bytes; needed: 1.5 or a later 1.x, %u bytes). VISE 0.3.0 or newer runs Modmee too.",
-             off?"has scripts switched off just now":"lacks something that Modmee needs",has.c_str(),told?unsigned(api->size):0u,unsigned(sizeof(Host)));
+        logf("NOT STARTED: ScriptHook VI %s (interface %s, %u bytes; needed: 1.5 or a later 1.x, %u bytes). VISE 0.3.0 or newer runs SkinHairColor too.",
+             off?"has scripts switched off just now":"lacks something that SkinHairColor needs",has.c_str(),told?unsigned(api->size):0u,unsigned(sizeof(Host)));
         last_start::g_refused_here=true;  // VISE may still start it in this same run of the game
-        vise_note::say_words(off?std::wstring(L"ScriptHook VI has scripts switched off just now, so Modmee stays off and its keys do nothing.\n\n"
-                                              L"Start the game again offline, in the story. Modmee also runs with VISE 0.3.0 or newer.\n\n"
+        vise_note::say_words(off?std::wstring(L"ScriptHook VI has scripts switched off just now, so SkinHairColor stays off and its keys do nothing.\n\n"
+                                              L"Start the game again offline, in the story. SkinHairColor also runs with VISE 0.3.0 or newer.\n\n"
                                               L"This note goes away by itself and does not come again until the next start.")
-                                :L"This ScriptHook VI is not one that Modmee can use, so Modmee stays off and its keys do nothing.\n\nInstalled: plugin interface "+
+                                :L"This ScriptHook VI is not one that SkinHairColor can use, so SkinHairColor stays off and its keys do nothing.\n\nInstalled: plugin interface "+
                                  std::wstring(has.begin(),has.end())+L"\nNeeded: plugin interface 1.5 or a later 1.x\n\nUpdate ScriptHook VI, or install VISE 0.3.0 or "
-                                 L"newer: Modmee runs with either of them.\n\nThis note goes away by itself and does not come again until the next start.");
+                                 L"newer: SkinHairColor runs with either of them.\n\nThis note goes away by itself and does not come again until the next start.");
         return -5;
     }
     bridge={};bridge.size=modmee::compat::editor_bytes;

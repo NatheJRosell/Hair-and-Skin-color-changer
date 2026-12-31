@@ -153,8 +153,13 @@ namespace slot_build {bool current();}
 
 #define CORE_VERSION "0.43.8"
 // Names of the files next to the .asi.
+#ifdef MODMEE_SKIN_HAIR_ONLY
+#define MM_NAME "SkinHairColor"
+#define MM_BASE L"SkinHairColor"
+#else
 #define MM_NAME "modmee"
 #define MM_BASE L"modmee"
+#endif
 #define MM_SRC L"modmee_src_"  // look and shape read from the person whose look is on
 
 namespace {
@@ -8860,7 +8865,9 @@ extern "C" __declspec(dllexport) int core_init(const vise_host_api_v1* host, con
 {
     g_host = vise::Host(host);
     g_dir = dir;
+#ifndef MODMEE_SKIN_HAIR_ONLY
     adopt_old_files();  // before the log and the ini are opened: both may be among them
+#endif
     g_log = _wfopen((g_dir / MM_BASE L".log").c_str(), L"ab");
     g_log_limit.opened(g_dir / MM_BASE L".log");
     logf("---- " MM_NAME " core %s loaded", CORE_VERSION);
@@ -8885,7 +8892,9 @@ extern "C" __declspec(dllexport) int core_init(const vise_host_api_v1* host, con
         return true;
     }();
     if (!observations) logf("Local observations disabled, no local app data directory");
-    load_cfg(true);
+#ifndef MODMEE_SKIN_HAIR_ONLY
+    load_cfg(true);  // the editor's settings: this mod has only the colours, read by sh_tick
+#endif
     runs_on::say();
     return 0;
 }

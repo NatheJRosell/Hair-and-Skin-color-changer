@@ -1,9 +1,48 @@
-# Hair-and-Skin-color-changer
-changes skin and hair color
+# SkinHairColor
 
-## Solo piel y cabello
+A small GTA VI mod that changes **only the skin tone and hair color** of Jason and Lucia. No menu, and no body, clothing or camera features, so it stays out of the way of mods that change those.
 
-Versión recortada de [Modmee Character Editor](https://github.com/Modmee/modmee-character-editor) 0.43.8 (GPL-3.0; ver `LICENSE` y `NOTICE.md`), modificada el 31-12-2026.
-Solo cambia el tono de piel y el color de cabello, barba y cejas de Jason y Lucia. Se configura en `piel_cabello.ini`. Sin probar en el juego.
+> **Status:** it compiles, but it has not been verified in game yet. Back up your saves.
 
-Instalación: `modmee.asi` y `piel_cabello.ini` en `plugins`; `modmee_core.dll` en `plugins\modmee_core`. Requiere VISE 1.1.0+ y GTA VI 1.0.2.1.
+## Requirements
+
+- GTA VI version 1.0.2.1, story mode
+- [VISE](https://github.com/letilav0/VISE/releases) 1.1.0 or newer
+
+## Install
+
+1. Close the game.
+2. If you use Modmee Character Editor, remove it first. Do not run both.
+3. Download the `SkinHairColor` artifact from the latest successful run in the **Actions** tab.
+4. Copy the contents of its `plugins` folder into your game's `plugins` folder.
+
+```
+plugins/
+  SkinHairColor.asi
+  SkinHairColor.ini
+  SkinHairColor_core/
+    SkinHairColor_core.dll
+```
+
+## Configure
+
+Edit `SkinHairColor.ini`. Changes apply while the game is running.
+
+| Key | Values |
+| --- | --- |
+| `skin_tone` | -100 (lighter) to 100 (darker), 0 = original |
+| `skin_warmth` | -100 to 100, 0 = original |
+| `hair_color` | `#RRGGBB`, empty = original |
+| `beard_brow_color` | `#RRGGBB`, empty = original |
+
+The in-game shading can make a hair color look a little different from the code you typed.
+
+If something does not work, open an issue and attach `plugins/SkinHairColor.log`.
+
+## Credits and license
+
+Based on [Modmee Character Editor](https://github.com/Modmee/modmee-character-editor) 0.43.8 by the Modmee contributors, modified in December 2026. The skin and hair techniques are their work. See `NOTICE.md` for further attributions.
+
+Licensed under GPL-3.0-or-later (see `LICENSE`). If you share a build or a modified version, share its source under the same license.
+
+Unofficial fan project, not affiliated with or endorsed by Rockstar Games, Take-Two or the Modmee authors.

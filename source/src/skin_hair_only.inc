@@ -1,5 +1,5 @@
 // skin_hair_only.inc - build MODMEE_SKIN_HAIR_ONLY: only the skin tone and the hair colour of Jason and Lucia.
-// No editor, no keys, nothing about bodies or clothes. The choice is read from piel_cabello.ini beside the mod
+// No editor, no keys, nothing about bodies or clothes. The choice is read from SkinHairColor.ini beside the mod
 // (again every second, so it can be changed while the game runs).
 struct ShColours {
     int tone = 0, warmth = 0;  // -100..100
@@ -29,10 +29,10 @@ ShColours sh_read(const std::wstring& ini, const wchar_t* section)
         return std::clamp(static_cast<int>(wcstol(text, nullptr, 10)), -100, 100);
     };
     ShColours out;
-    out.tone = number(L"piel_tono");
-    out.warmth = number(L"piel_calidez");
-    out.hair.t[0] = sh_colour(ini, section, L"cabello");
-    out.hair.t[1] = sh_colour(ini, section, L"barba_cejas");
+    out.tone = number(L"skin_tone");
+    out.warmth = number(L"skin_warmth");
+    out.hair.t[0] = sh_colour(ini, section, L"hair_color");
+    out.hair.t[1] = sh_colour(ini, section, L"beard_brow_color");
     return out;
 }
 
@@ -51,7 +51,7 @@ void sh_tick()
     static ShColours lucia, jason;
     if (g_now >= next_read) {
         next_read = g_now + 1.0;
-        const std::wstring ini = (g_dir / L"piel_cabello.ini").wstring();
+        const std::wstring ini = (g_dir / L"SkinHairColor.ini").wstring();
         lucia = sh_read(ini, L"lucia");
         jason = sh_read(ini, L"jason");
     }

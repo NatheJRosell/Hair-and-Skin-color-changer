@@ -1,3 +1,7 @@
+# SkinHairColor
+
+Modified version of Modmee Character Editor 0.43.8 (GPL-3.0-or-later), changed in December 2026: reduced to skin tone and hair color of the two leads, set by an ini file, and renamed. The original notices follow.
+
 # Credits
 
 Modmee’s optional F5 client and standalone `garment_wardrobe.exe` are original GPL-3.0-or-later code. They target the public wardrobe v1 interface and pack format of [Greugreu’s ViceFramework 0.4.0](https://github.com/Greugreu/ViceFramework/tree/7a3758da9ace36fcf49d7d61e9d32e7fe149c4d4), a separate MPL-2.0 project. Both example shop presets credit Pack Studio. No ViceFramework implementation, runtime, assets, game files or third-party validator are bundled.

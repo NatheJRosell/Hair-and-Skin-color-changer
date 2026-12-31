@@ -1,7 +1,7 @@
-name: piel-cabello
+name: build
 on:
   push:
-    branches: [solo-piel-cabello, main]
+    branches: [main]
   workflow_dispatch:
 jobs:
   build:
@@ -22,10 +22,13 @@ jobs:
       - run: cmake --build build --config Release --target modmee modmee_core
       - shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force out | Out-Null
-          Get-ChildItem build -Recurse -Include modmee.asi,modmee_core.dll | Copy-Item -Destination out
-          Copy-Item piel_cabello.ini,LICENSE out
+          New-Item -ItemType Directory -Force out/plugins/SkinHairColor_core | Out-Null
+          Get-ChildItem build -Recurse -Include SkinHairColor.asi | Copy-Item -Destination out/plugins
+          Get-ChildItem build -Recurse -Include SkinHairColor_core.dll | Copy-Item -Destination out/plugins/SkinHairColor_core
+          Copy-Item SkinHairColor.ini out/plugins
+          Copy-Item LICENSE,NOTICE.md,README.md out
+          if (!(Test-Path out/plugins/SkinHairColor.asi) -or !(Test-Path out/plugins/SkinHairColor_core/SkinHairColor_core.dll)) { throw "missing build output" }
       - uses: actions/upload-artifact@v4
         with:
-          name: piel-cabello
+          name: SkinHairColor
           path: out/

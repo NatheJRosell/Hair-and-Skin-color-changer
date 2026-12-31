@@ -19,7 +19,7 @@ struct Seen {
     int f5 = -1, shut = -1, load = -1;   // F5 is open since, F5 was closed at, a loading screen is up since
     bool any = false, whole = false;     // there was one; its beginning is still in the log
     bool core = false, ended = false;    // the mod itself ran; VISE ended it the way it is meant to be
-    bool refused = false;                // Modmee was off when it ended: the last word about that is a NOT STARTED line
+    bool refused = false;                // SkinHairColor was off when it ended: the last word about that is a NOT STARTED line
     bool promised = false, goodbye = false;
     char version[16] = {};
 };
@@ -96,19 +96,19 @@ std::string words(const Seen& s, const char* day, int restarted)
     char b[400];
     std::string out = "the last start";
     if (s.refused && !s.whole) {
-        snprintf(b, sizeof b, ", at %02d:%02d:%02d%s%s, was one without Modmee: the NOT STARTED line above says why", s.last / 3600, s.last / 60 % 60, s.last % 60, day[0] ? " on " : "", day);
+        snprintf(b, sizeof b, ", at %02d:%02d:%02d%s%s, was one without SkinHairColor: the NOT STARTED line above says why", s.last / 3600, s.last / 60 % 60, s.last % 60, day[0] ? " on " : "", day);
         return out + b;
     }
-    snprintf(b, sizeof b, s.whole ? "%s%s, %02d:%02d:%02d to " : "%s%s, until ", s.version[0] ? ", Modmee " : "", s.version, s.first / 3600, s.first / 60 % 60,
+    snprintf(b, sizeof b, s.whole ? "%s%s, %02d:%02d:%02d to " : "%s%s, until ", s.version[0] ? ", SkinHairColor " : "", s.version, s.first / 3600, s.first / 60 % 60,
              s.first % 60);
     out += b;
     snprintf(b, sizeof b, "%02d:%02d:%02d%s%s, ", s.last / 3600, s.last / 60 % 60, s.last % 60, day[0] ? " on " : "", day);
     out += b;
     out += s.goodbye ? "ended because the game's program closed by itself" : s.ended ? "was ended by VISE, as it is meant to be" : "stopped without a word";
     if (s.refused)
-        out += ", with Modmee off (the NOT STARTED line above says why)";
+        out += ", with SkinHairColor off (the NOT STARTED line above says why)";
     else if (!s.core && s.whole)
-        out += ", before Modmee itself was called";
+        out += ", before SkinHairColor itself was called";
     else if (s.ended)
         ;
     else if (s.load >= 0) {

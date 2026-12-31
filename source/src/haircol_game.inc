@@ -628,7 +628,7 @@ bool hc_own_model(uint64_t m) { return sk_story_model(m); }
 void hc_mem_files()
 {
 #ifdef MODMEE_SKIN_HAIR_ONLY
-    return;  // the colours come from piel_cabello.ini, not from the editor's character files
+    return;  // the colours come from SkinHairColor.ini, not from the editor's character files
 #endif
     static uint64_t serial[2]{};
     for (const uint32_t who:{PERSCHAR_LUCIA,PERSCHAR_JASON}) {
