@@ -12,6 +12,7 @@ struct ShState {
     bool open = false, dirty = false, keep_changed = false;
     int row = 0, who = 0;
     int menu_key = VK_F7;
+    bool binding = false, key_changed = false;  // waiting for the new menu key; it was just chosen
 };
 ShState g_shm;
 
@@ -26,7 +27,7 @@ constexpr ShPreset SH_PRESETS[] = {
     {"Purple", L"#7A3FB0"},      {"Pink", L"#E0609A"},      {"Green", L"#2F8F4E"},
 };
 constexpr int SH_PRESET_COUNT = static_cast<int>(sizeof SH_PRESETS / sizeof SH_PRESETS[0]);
-enum { SH_WHO, SH_TONE, SH_WARMTH, SH_HAIR, SH_BEARD, SH_RESET, SH_KEEP, SH_ROWS };
+enum { SH_WHO, SH_TONE, SH_WARMTH, SH_HAIR, SH_BEARD, SH_RESET, SH_KEEP, SH_KEY, SH_ROWS };
 
 int sh_preset_of(const std::wstring& hex)
 {
@@ -36,12 +37,45 @@ int sh_preset_of(const std::wstring& hex)
     return -1;  // a colour typed into the file
 }
 
+// keys the menu itself needs, and keys that would open or close it by accident
+bool sh_key_taken(uint32_t vk)
+{
+    switch (vk) {
+    case VK_UP: case VK_DOWN: case VK_LEFT: case VK_RIGHT: case VK_RETURN: case VK_BACK: case VK_ESCAPE:
+    case VK_NUMPAD2: case VK_NUMPAD4: case VK_NUMPAD6: case VK_NUMPAD8:
+    case VK_SHIFT: case VK_CONTROL: case VK_MENU: case VK_LSHIFT: case VK_RSHIFT: case VK_LCONTROL: case VK_RCONTROL:
+    case VK_LMENU: case VK_RMENU: case VK_LWIN: case VK_RWIN:
+        return true;
+    }
+    return vk < 8 || vk > 254;  // mouse buttons and no key at all
+}
+
+std::string sh_key_name(int vk)
+{
+    UINT scan = MapVirtualKeyW(static_cast<UINT>(vk), MAPVK_VK_TO_VSC) << 16;
+    if ((vk >= VK_PRIOR && vk <= VK_DOWN) || vk == VK_INSERT || vk == VK_DELETE || vk == VK_DIVIDE || vk == VK_NUMLOCK)
+        scan |= 1u << 24;  // the extended keys, else Insert is named after the number pad
+    char name[32] = {};
+    if (GetKeyNameTextA(static_cast<LONG>(scan), name, sizeof name) > 0)
+        return name;
+    return "Key " + std::to_string(vk);
+}
+
 void VISE_CALL sh_on_key(void*, uint32_t vk, int32_t down, uint32_t mods)
 {
     if (!down)
         return;
     std::lock_guard<std::mutex> hold(g_shm.lock);
     const bool repeat = (mods & VISE_KEY_MOD_REPEAT) != 0;
+    if (g_shm.binding) {  // the next key is the new menu key; Esc or Backspace leave it as it was
+        if (repeat)
+            return;
+        if (vk == VK_ESCAPE || vk == VK_BACK)
+            g_shm.binding = false;
+        else if (!sh_key_taken(vk))
+            g_shm.menu_key = static_cast<int>(vk), g_shm.binding = false, g_shm.key_changed = true;
+        return;
+    }
     if (static_cast<int>(vk) == g_shm.menu_key) {
         if (!repeat)
             g_shm.open = !g_shm.open;
@@ -95,6 +129,9 @@ void VISE_CALL sh_on_key(void*, uint32_t vk, int32_t down, uint32_t mods)
     case SH_KEEP:
         if (!repeat) g_shm.keep = !g_shm.keep, g_shm.keep_changed = true;
         break;
+    case SH_KEY:
+        if (enter) g_shm.binding = true;
+        break;
     }
 }
 
@@ -104,12 +141,12 @@ void VISE_CALL sh_on_hud(void*, const vise_draw_api_v1* d)
         return;
     ShSide s;
     int row = 0, who = 0, key = 0;
-    bool keep = true;
+    bool keep = true, binding = false;
     {
         std::lock_guard<std::mutex> hold(g_shm.lock);
         if (!g_shm.open)
             return;
-        row = g_shm.row, who = g_shm.who, keep = g_shm.keep, key = g_shm.menu_key;
+        row = g_shm.row, who = g_shm.who, keep = g_shm.keep, key = g_shm.menu_key, binding = g_shm.binding;
         s = g_shm.side[who];
     }
     const float k = std::max(0.75f, d->viewport_height / 1080.f);
@@ -129,9 +166,10 @@ void VISE_CALL sh_on_hud(void*, const vise_draw_api_v1* d)
             out += static_cast<char>(c);
         return out;
     };
-    const char* labels[SH_ROWS] = {"Character", "Skin tone", "Skin warmth", "Hair color", "Beard & brows", "Reset character", "Keep settings"};
+    const char* labels[SH_ROWS] = {"Character", "Skin tone", "Skin warmth", "Hair color", "Beard & brows", "Reset character", "Keep settings", "Menu key"};
     const std::string values[SH_ROWS] = {who ? "Jason" : "Lucia", std::to_string(s.tone), std::to_string(s.warmth), colour_name(s.hair),
-                                         colour_name(s.beard),     "Press Enter",          keep ? "ON" : "OFF"};
+                                         colour_name(s.beard),     "Press Enter",          keep ? "ON" : "OFF",
+                                         binding ? "Press a key..." : sh_key_name(key)};
     for (int i = 0; i < SH_ROWS; ++i) {
         const float ry = y + line * (i + 1.2f);
         if (i == row)
@@ -143,7 +181,8 @@ void VISE_CALL sh_on_hud(void*, const vise_draw_api_v1* d)
         if (hex && swscanf(hex->c_str(), L"#%2x%2x%2x", &r, &g, &b) == 3)
             d->draw_rect(d->ctx, x + w - 42 * k, ry + 2 * k, 24 * k, 22 * k, r / 255.f, g / 255.f, b / 255.f, 1.f, 3 * k);
     }
-    const std::string help = "Up/Down select  Left/Right change  " + std::string(key == VK_F7 ? "F7" : "Menu key") + "/Backspace close";
+    const std::string help = binding ? "Press the new menu key (Esc cancels)"
+                                     : "Up/Down select  Left/Right change  " + sh_key_name(key) + "/Backspace close";
     d->draw_text(d->ctx, x + 16 * k, y + line * (SH_ROWS + 1.4f), vise_str_view_t{help.data(), help.size()}, 0.85f * k, 0.65f, 0.65f, 0.7f, 1.f,
                  VISE_TEXT_ALIGN_LEFT);
 }
@@ -199,6 +238,11 @@ void sh_file_tick()
         WritePrivateProfileStringW(L"menu", L"keep", g_shm.keep ? L"1" : L"0", ini.c_str());
         if (g_shm.keep)
             g_shm.dirty = true;
+        seen = stamp();
+    }
+    if (g_shm.key_changed) {  // saved also with "keep" off: it is not a colour
+        g_shm.key_changed = false;
+        WritePrivateProfileStringW(L"menu", L"key", std::to_wstring(g_shm.menu_key).c_str(), ini.c_str());
         seen = stamp();
     }
     if (g_shm.dirty) {

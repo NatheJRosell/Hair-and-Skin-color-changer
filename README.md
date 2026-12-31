@@ -26,11 +26,12 @@ plugins/
 
 ## Menu
 
-Press **F7** in game.
+Press **F7** in game (default).
 
 - Up/Down selects a row, Left/Right changes it (hold Shift for steps of 1)
 - **Keep settings ON** saves your colors and applies them every time you play, while the mod is installed. **OFF** starts each game with the original colors
-- F7 or Backspace closes the menu
+- **Menu key:** press Enter on it, then press the key you want. If you forget it, set `key=118` (F7) in the ini file
+- The menu key or Backspace closes the menu
 
 ## Settings file
 
