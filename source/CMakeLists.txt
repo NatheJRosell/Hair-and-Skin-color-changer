@@ -80,6 +80,7 @@ if(MODMEE_SKIN_HAIR_ONLY)
   # Code nothing calls is left out of the DLL, with what it would import from Windows.
   target_compile_options(modmee_core PRIVATE /Gy /Gw)
   target_link_options(modmee_core PRIVATE /OPT:REF /OPT:ICF)
+  target_sources(modmee_core PRIVATE src/skin_hair_no_net.cpp)
 else()
   target_sources(modmee_core PRIVATE src/gtafits_net.cpp src/models/net_windows.cpp)
 endif()
