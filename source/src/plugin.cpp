@@ -7229,6 +7229,7 @@ LookBackend1021::Key LookBackend1021::current() const
 #include "skin.inc"
 #include "haircol_game.inc"
 #ifdef MODMEE_SKIN_HAIR_ONLY
+#include "skin_hair_menu.inc"
 #include "skin_hair_only.inc"
 #endif
 #include "bed_look.inc"
@@ -8907,6 +8908,9 @@ extern "C" __declspec(dllexport) void core_tick(double dt)
 
 extern "C" __declspec(dllexport) void core_shutdown()
 {
+#ifdef MODMEE_SKIN_HAIR_ONLY
+    sh_menu_stop();  // first: no draw or key callback may be left pointing into this DLL
+#endif
     clock_still::rests("Modmee is unloaded");
     played_npc::leave();
     look_service::leave(true);  // nobody calls into a core that is gone

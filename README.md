@@ -1,6 +1,6 @@
 # SkinHairColor
 
-A small GTA VI mod that changes **only the skin tone and hair color** of Jason and Lucia. No menu, and no body, clothing or camera features, so it stays out of the way of mods that change those.
+A small GTA VI mod that changes **only the skin tone and hair color** of Jason and Lucia. A small F7 menu, and no body, clothing or camera features, so it stays out of the way of mods that change those.
 
 > **Status:** it compiles, but it has not been verified in game yet. Back up your saves.
 
@@ -24,9 +24,17 @@ plugins/
     SkinHairColor_core.dll
 ```
 
-## Configure
+## Menu
 
-Edit `SkinHairColor.ini`. Changes apply while the game is running.
+Press **F7** in game.
+
+- Up/Down selects a row, Left/Right changes it (hold Shift for steps of 1)
+- **Keep settings ON** saves your colors and applies them every time you play, while the mod is installed. **OFF** starts each game with the original colors
+- F7 or Backspace closes the menu
+
+## Settings file
+
+The menu writes `SkinHairColor.ini`. You can also edit it by hand, for example to type an exact hair color.
 
 | Key | Values |
 | --- | --- |

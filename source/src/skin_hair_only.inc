@@ -1,19 +1,17 @@
 // skin_hair_only.inc - build MODMEE_SKIN_HAIR_ONLY: only the skin tone and the hair colour of Jason and Lucia.
-// No editor, no keys, nothing about bodies or clothes. The choice is read from SkinHairColor.ini beside the mod
-// (again every second, so it can be changed while the game runs).
+// No editor, nothing about bodies or clothes. The choice comes from the F7 menu (skin_hair_menu.inc) or from
+// SkinHairColor.ini beside the mod.
 struct ShColours {
     int tone = 0, warmth = 0;  // -100..100
     HcSpec hair;               // [0] hair, [1] beard and eyebrows
 };
 
-// "#RRGGBB" into a colour of the hair module; anything else (also empty) leaves the game's own
-HcCol sh_colour(const std::wstring& ini, const wchar_t* section, const wchar_t* key)
+// "#RRGGBB" into a colour of the hair module; empty leaves the game's own
+HcCol sh_colour(const std::wstring& hex)
 {
-    wchar_t text[32] = {};
-    GetPrivateProfileStringW(section, key, L"", text, 32, ini.c_str());
     HcCol c;
     unsigned r = 0, g = 0, b = 0;
-    if (swscanf(text, L" #%2x%2x%2x", &r, &g, &b) == 3) {
+    if (swscanf(hex.c_str(), L"#%2x%2x%2x", &r, &g, &b) == 3) {
         hc_hsv(static_cast<int>(r), static_cast<int>(g), static_cast<int>(b), c.h, c.s, c.v);
         c.on = true;
         hc_clamp(c);
@@ -21,18 +19,13 @@ HcCol sh_colour(const std::wstring& ini, const wchar_t* section, const wchar_t* 
     return c;
 }
 
-ShColours sh_read(const std::wstring& ini, const wchar_t* section)
+ShColours sh_colours(const ShSide& s)
 {
-    auto number = [&](const wchar_t* key) {
-        wchar_t text[16] = {};
-        GetPrivateProfileStringW(section, key, L"0", text, 16, ini.c_str());
-        return std::clamp(static_cast<int>(wcstol(text, nullptr, 10)), -100, 100);
-    };
     ShColours out;
-    out.tone = number(L"skin_tone");
-    out.warmth = number(L"skin_warmth");
-    out.hair.t[0] = sh_colour(ini, section, L"hair_color");
-    out.hair.t[1] = sh_colour(ini, section, L"beard_brow_color");
+    out.tone = s.tone;
+    out.warmth = s.warmth;
+    out.hair.t[0] = sh_colour(s.hair);
+    out.hair.t[1] = sh_colour(s.beard);
     return out;
 }
 
@@ -44,16 +37,17 @@ void sh_tick()
         g_lucia_model = vise::game::model_hash64("player_lucia");
         logf("skin and hair only: game found");
     }
+    sh_menu_start();
+    sh_file_tick();
     if (in_load())
         return;
+    sh_menu_hold_phone();
 
-    static double next_read = 0;
-    static ShColours lucia, jason;
-    if (g_now >= next_read) {
-        next_read = g_now + 1.0;
-        const std::wstring ini = (g_dir / L"SkinHairColor.ini").wstring();
-        lucia = sh_read(ini, L"lucia");
-        jason = sh_read(ini, L"jason");
+    ShColours lucia, jason;
+    {
+        std::lock_guard<std::mutex> hold(g_shm.lock);
+        lucia = sh_colours(g_shm.side[0]);
+        jason = sh_colours(g_shm.side[1]);
     }
 
     // skin: by model, only the story models of the two leads
