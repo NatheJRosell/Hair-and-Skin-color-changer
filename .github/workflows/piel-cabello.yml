@@ -1,0 +1,31 @@
+name: piel-cabello
+on:
+  push:
+    branches: [solo-piel-cabello, main]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: letilav0/VISE
+          ref: v1.1.0
+          path: vise
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force sdk/vise | Out-Null
+          Copy-Item vise/sdk/include/* sdk -Recurse -Force
+          Copy-Item vise/core/include/vise/game_ui.hpp sdk/vise
+      - run: cmake -S source -B build -A x64 -DVISE_SDK="$env:GITHUB_WORKSPACE/sdk" -DMODMEE_VERIFY_VISE=OFF -DMODMEE_SKIN_HAIR_ONLY=ON
+      - run: cmake --build build --config Release --target modmee modmee_core
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Get-ChildItem build -Recurse -Include modmee.asi,modmee_core.dll | Copy-Item -Destination out
+          Copy-Item piel_cabello.ini,LICENSE out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: piel-cabello
+          path: out/
