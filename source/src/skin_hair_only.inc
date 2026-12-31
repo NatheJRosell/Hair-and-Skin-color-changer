@@ -19,12 +19,12 @@ HcCol sh_colour(const std::wstring& hex)
     return c;
 }
 
-ShColours sh_colours(const ShSide& s)
+ShColours sh_colours(const ShSide& s, int who)
 {
     ShColours out;
     out.tone = s.tone;
     out.warmth = s.warmth;
-    out.hair.t[0] = sh_colour(s.hair);
+    out.hair.t[0] = sh_hair(s, who);
     out.hair.t[1] = sh_colour(s.beard);
     return out;
 }
@@ -43,11 +43,12 @@ void sh_tick()
         return;
     sh_menu_hold_phone();
 
+    sh_own_tick();
     ShColours lucia, jason;
     {
         std::lock_guard<std::mutex> hold(g_shm.lock);
-        lucia = sh_colours(g_shm.side[0]);
-        jason = sh_colours(g_shm.side[1]);
+        lucia = sh_colours(g_shm.side[0], 0);
+        jason = sh_colours(g_shm.side[1], 1);
     }
 
     // skin: by model, only the story models of the two leads

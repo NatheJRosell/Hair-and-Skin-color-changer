@@ -29,6 +29,8 @@ plugins/
 Press **F7** in game (default).
 
 - Up/Down selects a row, Left/Right changes it (hold Shift for steps of 1)
+- **Hair part** picks All, Roots, Upper, Middle or Tips. Parts left at Original keep the game's color
+- **Custom color** (Enter) opens a hue wheel and a color square: arrows move in the square, Q/E turn the wheel, Shift is fine steps, Enter keeps, Backspace cancels
 - **Keep settings ON** saves your colors and applies them every time you play, while the mod is installed. **OFF** starts each game with the original colors
 - **Menu key:** press Enter on it, then press the key you want. If you forget it, set `key=118` (F7) in the ini file
 - The menu key or Backspace closes the menu
@@ -41,7 +43,8 @@ The menu writes `SkinHairColor.ini`. You can also edit it by hand, for example t
 | --- | --- |
 | `skin_tone` | -100 (lighter) to 100 (darker), 0 = original |
 | `skin_warmth` | -100 to 100, 0 = original |
-| `hair_color` | `#RRGGBB`, empty = original |
+| `hair_root`, `hair_upper`, `hair_middle`, `hair_tips` | `#RRGGBB`, empty = original |
+| `hair_color` | one color for the parts left empty |
 | `beard_brow_color` | `#RRGGBB`, empty = original |
 
 The in-game shading can make a hair color look a little different from the code you typed.

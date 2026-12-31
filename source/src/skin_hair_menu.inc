@@ -3,14 +3,19 @@
 // The file is written and the game is called from sh_tick alone.
 struct ShSide {
     int tone = 0, warmth = 0;             // -100..100
-    std::wstring hair, beard;             // "#RRGGBB" or empty: the game's own
+    std::wstring hair[4], beard;          // "#RRGGBB" or empty: the game's own. hair: roots, upper, middle, tips
 };
+constexpr const char* SH_PART_NAMES[5] = {"All", "Roots", "Upper", "Middle", "Tips"};
+constexpr const wchar_t* SH_PART_KEYS[4] = {L"hair_root", L"hair_upper", L"hair_middle", L"hair_tips"};
 struct ShState {
     std::mutex lock;
     ShSide side[2];                       // 0 Lucia, 1 Jason
     bool keep = true;                     // on: what is chosen is saved and comes back every time the game starts
     bool open = false, dirty = false, keep_changed = false;
-    int row = 0, who = 0;
+    int row = 0, who = 0, part = 0;       // part: 0 all of the hair, 1..4 one of SH_PART_NAMES
+    bool picking = false;                 // the colour wheel and square are open
+    int h = 25, sat = 60, val = 45;       // the picker's colour
+    ShSide before;                        // what Backspace goes back to
     int menu_key = VK_F7;
     bool binding = false, key_changed = false;  // waiting for the new menu key; it was just chosen
 };
@@ -27,7 +32,7 @@ constexpr ShPreset SH_PRESETS[] = {
     {"Purple", L"#7A3FB0"},      {"Pink", L"#E0609A"},      {"Green", L"#2F8F4E"},
 };
 constexpr int SH_PRESET_COUNT = static_cast<int>(sizeof SH_PRESETS / sizeof SH_PRESETS[0]);
-enum { SH_WHO, SH_TONE, SH_WARMTH, SH_HAIR, SH_BEARD, SH_RESET, SH_KEEP, SH_KEY, SH_ROWS };
+enum { SH_WHO, SH_TONE, SH_WARMTH, SH_PART, SH_HAIR, SH_PICK, SH_BEARD, SH_RESET, SH_KEEP, SH_KEY, SH_ROWS };
 
 int sh_preset_of(const std::wstring& hex)
 {
@@ -42,12 +47,38 @@ bool sh_key_taken(uint32_t vk)
 {
     switch (vk) {
     case VK_UP: case VK_DOWN: case VK_LEFT: case VK_RIGHT: case VK_RETURN: case VK_BACK: case VK_ESCAPE:
+    case 'Q': case 'E':
     case VK_NUMPAD2: case VK_NUMPAD4: case VK_NUMPAD6: case VK_NUMPAD8:
     case VK_SHIFT: case VK_CONTROL: case VK_MENU: case VK_LSHIFT: case VK_RSHIFT: case VK_LCONTROL: case VK_RCONTROL:
     case VK_LMENU: case VK_RMENU: case VK_LWIN: case VK_RWIN:
         return true;
     }
     return vk < 8 || vk > 254;  // mouse buttons and no key at all
+}
+
+void sh_set_hair(ShSide& s, int part, const std::wstring& hex)
+{
+    for (int i = 0; i < 4; ++i)
+        if (!part || part == i + 1)
+            s.hair[i] = hex;
+}
+// the colour of the chosen part; for "All": the common one, and false when the parts differ
+bool sh_get_hair(const ShSide& s, int part, std::wstring& hex)
+{
+    hex = s.hair[part ? part - 1 : 0];
+    for (int i = 1; !part && i < 4; ++i)
+        if (_wcsicmp(s.hair[i].c_str(), hex.c_str()) != 0)
+            return false;
+    return true;
+}
+
+std::wstring sh_hex(int h, int sat, int val)
+{
+    float rgb[3];
+    hc_rgb(h, sat, val, rgb);
+    wchar_t out[8];
+    swprintf(out, 8, L"#%02X%02X%02X", static_cast<int>(rgb[0] * 255 + .5f), static_cast<int>(rgb[1] * 255 + .5f), static_cast<int>(rgb[2] * 255 + .5f));
+    return out;
 }
 
 std::string sh_key_name(int vk)
@@ -83,6 +114,39 @@ void VISE_CALL sh_on_key(void*, uint32_t vk, int32_t down, uint32_t mods)
     }
     if (!g_shm.open)
         return;
+    if (g_shm.picking) {
+        ShSide& s = g_shm.side[g_shm.who];
+        const bool fine = (mods & VISE_KEY_MOD_SHIFT) != 0;
+        const int step = fine ? 1 : 4;
+        if (vk == VK_BACK) {  // as it was before
+            for (int i = 0; i < 4; ++i)
+                s.hair[i] = g_shm.before.hair[i];
+            g_shm.picking = false, g_shm.dirty = true;
+            return;
+        }
+        if (vk == VK_RETURN) {
+            if (!repeat)
+                g_shm.picking = false;
+            return;
+        }
+        if (vk == VK_LEFT || vk == VK_NUMPAD4)
+            g_shm.sat = std::max(0, g_shm.sat - step);
+        else if (vk == VK_RIGHT || vk == VK_NUMPAD6)
+            g_shm.sat = std::min(100, g_shm.sat + step);
+        else if (vk == VK_UP || vk == VK_NUMPAD8)
+            g_shm.val = std::min(100, g_shm.val + step);
+        else if (vk == VK_DOWN || vk == VK_NUMPAD2)
+            g_shm.val = std::max(0, g_shm.val - step);
+        else if (vk == 'Q')
+            g_shm.h = (g_shm.h + 360 - (fine ? 1 : 6)) % 360;
+        else if (vk == 'E')
+            g_shm.h = (g_shm.h + (fine ? 1 : 6)) % 360;
+        else
+            return;
+        sh_set_hair(s, g_shm.part, sh_hex(g_shm.h, g_shm.sat, g_shm.val));
+        g_shm.dirty = true;
+        return;
+    }
     if (vk == VK_BACK) {
         g_shm.open = false;
         return;
@@ -117,8 +181,27 @@ void VISE_CALL sh_on_key(void*, uint32_t vk, int32_t down, uint32_t mods)
     case SH_WARMTH:
         if (dir) s.warmth = std::clamp(s.warmth + dir * step, -100, 100), g_shm.dirty = true;
         break;
+    case SH_PART:
+        if (dir) g_shm.part = (g_shm.part + dir + 5) % 5;
+        break;
     case SH_HAIR:
-        if (dir) cycle(s.hair);
+        if (dir) {
+            std::wstring hex;
+            sh_get_hair(s, g_shm.part, hex);
+            cycle(hex);
+            sh_set_hair(s, g_shm.part, hex);
+        }
+        break;
+    case SH_PICK:
+        if (enter) {
+            std::wstring hex;
+            sh_get_hair(s, g_shm.part, hex);
+            unsigned r = 0, g = 0, b = 0;
+            if (swscanf(hex.c_str(), L"#%2x%2x%2x", &r, &g, &b) == 3)
+                hc_hsv(static_cast<int>(r), static_cast<int>(g), static_cast<int>(b), g_shm.h, g_shm.sat, g_shm.val);
+            g_shm.before = s;
+            g_shm.picking = true;
+        }
         break;
     case SH_BEARD:
         if (dir) cycle(s.beard);
@@ -135,18 +218,56 @@ void VISE_CALL sh_on_key(void*, uint32_t vk, int32_t down, uint32_t mods)
     }
 }
 
+// the hue wheel and, inside it to the right, the square of strength (across) and brightness (up)
+void sh_draw_picker(const vise_draw_api_v1* d, float x, float y, float k, int h, int sat, int val)
+{
+    const float w = 540 * k, ht = 300 * k;
+    d->draw_rect(d->ctx, x, y, w, ht, 0.05f, 0.05f, 0.07f, 0.92f, 8 * k);
+    const float cx = x + 135 * k, cy = y + 140 * k, r0 = 78 * k, r1 = 112 * k;
+    float c[3];
+    for (int a = 0; a < 360; a += 2) {
+        const float t = a * 3.14159265f / 180.f;
+        hc_rgb(a, 100, 100, c);
+        d->draw_line(d->ctx, cx + std::cos(t) * r0, cy - std::sin(t) * r0, cx + std::cos(t) * r1, cy - std::sin(t) * r1, c[0], c[1], c[2], 1.f, 5 * k);
+    }
+    const float t = h * 3.14159265f / 180.f, mid = (r0 + r1) / 2;
+    d->draw_rect_outline(d->ctx, cx + std::cos(t) * mid - 9 * k, cy - std::sin(t) * mid - 9 * k, 18 * k, 18 * k, 1.f, 1.f, 1.f, 1.f, 9 * k, 3 * k);
+    hc_rgb(h, sat, val, c);
+    d->draw_rect(d->ctx, cx - 32 * k, cy - 32 * k, 64 * k, 64 * k, c[0], c[1], c[2], 1.f, 32 * k);
+
+    const float qx = x + 280 * k, qy = y + 28 * k, q = 224 * k;
+    hc_rgb(h, 100, 100, c);
+    if (d->size >= offsetof(vise_draw_api_v1, destroy_canvas) + sizeof(void*) && d->draw_rect_gradient) {
+        d->draw_rect_gradient(d->ctx, qx, qy, q, q, 1, 1, 1, 1, c[0], c[1], c[2], 1, VISE_GRADIENT_HORIZONTAL);
+        d->draw_rect_gradient(d->ctx, qx, qy, q, q, 0, 0, 0, 0, 0, 0, 0, 1, VISE_GRADIENT_VERTICAL);
+    } else {  // an older overlay: the square in blocks
+        constexpr int N = 28;
+        for (int i = 0; i < N; ++i)
+            for (int j = 0; j < N; ++j) {
+                hc_rgb(h, i * 100 / (N - 1), 100 - j * 100 / (N - 1), c);
+                d->draw_rect(d->ctx, qx + q * i / N, qy + q * j / N, q / N + 1, q / N + 1, c[0], c[1], c[2], 1.f, 0);
+            }
+    }
+    const float px = qx + q * sat / 100.f, py = qy + q * (100 - val) / 100.f, dot = val > 60 && sat < 40 ? 0.f : 1.f;
+    d->draw_rect_outline(d->ctx, px - 7 * k, py - 7 * k, 14 * k, 14 * k, dot, dot, dot, 1.f, 7 * k, 2.5f * k);
+    const std::string help = "Arrows: square   Q/E: wheel   Shift: fine   Enter: OK   Backspace: cancel";
+    d->draw_text(d->ctx, x + 16 * k, y + 270 * k, vise_str_view_t{help.data(), help.size()}, 0.8f * k, 0.75f, 0.75f, 0.8f, 1.f, VISE_TEXT_ALIGN_LEFT);
+}
+
 void VISE_CALL sh_on_hud(void*, const vise_draw_api_v1* d)
 {
     if (!d || !d->draw_rect || !d->draw_text)
         return;
     ShSide s;
     int row = 0, who = 0, key = 0;
-    bool keep = true, binding = false;
+    bool keep = true, binding = false, picking = false;
+    int part = 0, ph = 0, ps = 0, pv = 0;
     {
         std::lock_guard<std::mutex> hold(g_shm.lock);
         if (!g_shm.open)
             return;
         row = g_shm.row, who = g_shm.who, keep = g_shm.keep, key = g_shm.menu_key, binding = g_shm.binding;
+        picking = g_shm.picking, part = g_shm.part, ph = g_shm.h, ps = g_shm.sat, pv = g_shm.val;
         s = g_shm.side[who];
     }
     const float k = std::max(0.75f, d->viewport_height / 1080.f);
@@ -166,9 +287,11 @@ void VISE_CALL sh_on_hud(void*, const vise_draw_api_v1* d)
             out += static_cast<char>(c);
         return out;
     };
-    const char* labels[SH_ROWS] = {"Character", "Skin tone", "Skin warmth", "Hair color", "Beard & brows", "Reset character", "Keep settings", "Menu key"};
-    const std::string values[SH_ROWS] = {who ? "Jason" : "Lucia", std::to_string(s.tone), std::to_string(s.warmth), colour_name(s.hair),
-                                         colour_name(s.beard),     "Press Enter",          keep ? "ON" : "OFF",
+    const char* labels[SH_ROWS] = {"Character", "Skin tone", "Skin warmth", "Hair part", "Hair color", "Custom color", "Beard & brows", "Reset character", "Keep settings", "Menu key"};
+    std::wstring chosen;
+    const bool same = sh_get_hair(s, part, chosen);
+    const std::string values[SH_ROWS] = {who ? "Jason" : "Lucia", std::to_string(s.tone), std::to_string(s.warmth), SH_PART_NAMES[part],
+                                         same ? colour_name(chosen) : "Mixed", "Press Enter", colour_name(s.beard),     "Press Enter",          keep ? "ON" : "OFF",
                                          binding ? "Press a key..." : sh_key_name(key)};
     for (int i = 0; i < SH_ROWS; ++i) {
         const float ry = y + line * (i + 1.2f);
@@ -176,11 +299,18 @@ void VISE_CALL sh_on_hud(void*, const vise_draw_api_v1* d)
             d->draw_rect(d->ctx, x + 8 * k, ry - 4 * k, w - 16 * k, line - 4 * k, 0.85f, 0.25f, 0.55f, 0.55f, 4 * k);
         text(x + 16 * k, ry + 3 * k, labels[i], 0.95f, VISE_TEXT_ALIGN_LEFT);
         text(x + w - 52 * k, ry + 3 * k, values[i], 1.f, VISE_TEXT_ALIGN_RIGHT);
-        const std::wstring* hex = i == SH_HAIR ? &s.hair : i == SH_BEARD ? &s.beard : nullptr;
+        const std::wstring* hex = i == SH_HAIR && same ? &chosen : i == SH_BEARD ? &s.beard : nullptr;
         unsigned r = 0, g = 0, b = 0;
         if (hex && swscanf(hex->c_str(), L"#%2x%2x%2x", &r, &g, &b) == 3)
             d->draw_rect(d->ctx, x + w - 42 * k, ry + 2 * k, 24 * k, 22 * k, r / 255.f, g / 255.f, b / 255.f, 1.f, 3 * k);
     }
+    for (int i = 0; i < 4; ++i) {  // the four parts side by side, roots first, beside "Hair part"
+        unsigned r = 0, g = 0, b = 0;
+        if (swscanf(s.hair[i].c_str(), L"#%2x%2x%2x", &r, &g, &b) == 3)
+            d->draw_rect(d->ctx, x + w - 190 * k + i * 16 * k, y + line * (SH_PART + 1.2f) + 4 * k, 14 * k, 18 * k, r / 255.f, g / 255.f, b / 255.f, 1.f, 2 * k);
+    }
+    if (picking && d->draw_line && d->draw_rect_outline)
+        sh_draw_picker(d, x + w + 16 * k, y, k, ph, ps, pv);
     const std::string help = binding ? "Press the new menu key (Esc cancels)"
                                      : "Up/Down select  Left/Right change  " + sh_key_name(key) + "/Backspace close";
     d->draw_text(d->ctx, x + 16 * k, y + line * (SH_ROWS + 1.4f), vise_str_view_t{help.data(), help.size()}, 0.85f * k, 0.65f, 0.65f, 0.7f, 1.f,
@@ -206,7 +336,12 @@ ShSide sh_read_side(const std::wstring& ini, const wchar_t* section)
     ShSide s;
     s.tone = number(L"skin_tone");
     s.warmth = number(L"skin_warmth");
-    s.hair = colour(L"hair_color");
+    const std::wstring all = colour(L"hair_color");  // one colour for all of it, as the first version wrote it
+    for (int i = 0; i < 4; ++i) {
+        s.hair[i] = colour(SH_PART_KEYS[i]);
+        if (s.hair[i].empty())
+            s.hair[i] = all;
+    }
     s.beard = colour(L"beard_brow_color");
     return s;
 }
@@ -216,7 +351,9 @@ bool sh_write_side(const std::wstring& ini, const wchar_t* section, const ShSide
     auto put = [&](const wchar_t* key, const std::wstring& v) { return WritePrivateProfileStringW(section, key, v.c_str(), ini.c_str()) != 0; };
     bool ok = put(L"skin_tone", std::to_wstring(s.tone));
     ok = put(L"skin_warmth", std::to_wstring(s.warmth)) && ok;
-    ok = put(L"hair_color", s.hair) && ok;
+    ok = put(L"hair_color", L"") && ok;  // else it would fill a part set back to "Original" again
+    for (int i = 0; i < 4; ++i)
+        ok = put(SH_PART_KEYS[i], s.hair[i]) && ok;
     return put(L"beard_brow_color", s.beard) && ok;
 }
 
@@ -272,6 +409,82 @@ void sh_file_tick()
     first = false;
 }
 
+// ---- the hair's own colours ------------------------------------------------------------------------------------------
+// A part left at "Original" needs the colours the game gave this hair. They are read from the game's set for it: the one
+// named on the hair, or, when ours is on it, the one kept from before (g_hc_orig).
+HcMapColours g_sh_own[2];
+bool g_sh_have_own[2] = {};
+
+bool sh_read_own(uintptr_t ped, HcMapColours& out)
+{
+    static std::vector<HcHair> hair;
+    if (!hc_walk(ped, hair))
+        return false;
+    uint32_t key = 0;
+    for (const auto& x : hair) {
+        uint32_t name = 0;
+        if (x.target != 0 || !rd(x.inst + 0x1F0, name) || !name)
+            continue;
+        if (hc_is_ours(name)) {
+            const auto it = g_hc_orig.find(x.handle);
+            if (it == g_hc_orig.end())
+                continue;
+            name = it->second.orig;
+        }
+        if (!key || x.place == 0x864B03AEu)  // the hairstyle itself decides
+            key = name;
+        if (x.place == 0x864B03AEu)
+            break;
+    }
+    uintptr_t node = 0;
+    uint32_t names[4];
+    if (!key || hc_find(HC_SET_MAP, key, node) != 1 || !safe_read(node + HC_SET_MAP.rec + 4, names, sizeof names))
+        return false;
+    HcMapColours fresh;
+    for (int i = 0; i < 4; ++i)
+        if (hc_find(HC_RAMP_MAP, names[i], node) != 1 || !safe_read(node + HC_RAMP_MAP.rec + HC_R_PX, fresh.px[i], sizeof fresh.px[i]))
+            return false;
+    out = fresh;
+    return true;
+}
+
+void sh_own_tick()
+{
+    static double next = 0;
+    if (g_hc_state != 1 || g_now < next)
+        return;
+    next = g_now + 0.5;
+    sk_each_ped([&](uintptr_t p, uint64_t m) {
+        const int who = m == CC_DOLL_JASON ? 1 : m == CC_DOLL_MODEL || m == g_lucia_model ? 0 : -1;
+        if (who >= 0 && sh_read_own(p, g_sh_own[who]))
+            g_sh_have_own[who] = true;
+    });
+}
+
+// The colours of the head's hair: the game's own, with the chosen parts painted over. Off when nothing is chosen, and
+// for the moment until the game's own are known when only some parts are.
+HcCol sh_hair(const ShSide& s, int who)
+{
+    int set = 0;
+    for (const auto& hex : s.hair)
+        set += !hex.empty();
+    HcCol c;
+    if (!set || (set < 4 && !g_sh_have_own[who]))
+        return c;
+    c.on = c.mapped = true;
+    if (g_sh_have_own[who])
+        c.colours = g_sh_own[who];
+    for (int i = 0; i < 4; ++i) {
+        unsigned r = 0, g = 0, b = 0;
+        if (swscanf(s.hair[i].c_str(), L"#%2x%2x%2x", &r, &g, &b) != 3)
+            continue;
+        int h = 0, sat = 0, val = 0;
+        hc_hsv(static_cast<int>(r), static_cast<int>(g), static_cast<int>(b), h, sat, val);
+        hc_paint(c, {0, i + 1}, h, sat, val);
+    }
+    return c;
+}
+
 // ---- VISE -----------------------------------------------------------------------------------------------------------
 vise_handle_t g_sh_hud{}, g_sh_key{};
 bool g_sh_hud_on = false, g_sh_key_on = false;
@@ -308,7 +521,7 @@ void sh_menu_hold_phone()
         if (!g_shm.open)
             return;
     }
-    for (const int action : {27, 172, 173, 174, 175, 176, 177}) {
+    for (const int action : {27, 38, 44, 51, 172, 173, 174, 175, 176, 177}) {
         vise::NativeCall nc{};
         nc.push_i32(0);
         nc.push_i32(action);
