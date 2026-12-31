@@ -1,4 +1,5 @@
 # SkinHairColor
+<img width="1672" height="941" alt="Atardecer neón_ colores de piel y cabello" src="https://github.com/user-attachments/assets/ca0059ab-a59b-43c4-9014-f4c16d29364a" />
 
 A small GTA VI mod that changes **only the skin tone and hair color** of Jason and Lucia, with no body or clothing features.
 
