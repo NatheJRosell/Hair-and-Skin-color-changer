@@ -1,7 +1,7 @@
 name: build
 on:
   push:
-    branches: [main, slim]
+    branches: [main, slim, slim-trace]
   workflow_dispatch:
 jobs:
   build:
@@ -42,6 +42,8 @@ jobs:
               hits = sorted({n for names in dlls.values() for n in names if n.startswith(watch)})
               print(f"::notice title={f.name}::{f.stat().st_size} bytes; DLLs: {', '.join(sorted(dlls))}; watched: {', '.join(hits) or 'none'}")
           PY
+      - shell: bash
+        run: pip install --quiet capstone pefile && python trace.py
       - uses: actions/upload-artifact@v4
         with:
           name: SkinHairColor
