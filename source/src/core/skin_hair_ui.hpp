@@ -85,4 +85,51 @@ inline std::vector<std::wstring> split(const std::wstring& text) {
     for (auto it = all.rbegin(); it != all.rend(); ++it) remember(out, *it);  // the file has the newest first
     return out;
 }
+
+// ---- the menu key in the ini file: a name (F7, INSERT, PAGE UP, K, KEY5, NUMPAD0) or, as before, a Windows key code
+struct KeyName { const wchar_t* name; int code; };
+inline constexpr KeyName KEY_NAMES[] = {  // the first name of a code is the one written to the file
+    {L"TAB", 0x09}, {L"PAUSE", 0x13}, {L"CAPSLOCK", 0x14}, {L"SPACE", 0x20},
+    {L"PAGEUP", 0x21}, {L"PGUP", 0x21}, {L"PAGEDOWN", 0x22}, {L"PGDN", 0x22},
+    {L"END", 0x23}, {L"HOME", 0x24}, {L"INSERT", 0x2D}, {L"INS", 0x2D}, {L"DELETE", 0x2E}, {L"DEL", 0x2E},
+    {L"MULTIPLY", 0x6A}, {L"ADD", 0x6B}, {L"SUBTRACT", 0x6D}, {L"DECIMAL", 0x6E}, {L"DIVIDE", 0x6F},
+    {L"NUMLOCK", 0x90}, {L"SCROLLLOCK", 0x91}};
+
+// 0: not a key we know
+inline int key_code(const std::wstring& text) {
+    std::wstring t;
+    for (wchar_t c : text)
+        if (c != L' ' && c != L'_' && c != L'\t') t += static_cast<wchar_t>(std::towupper(c));
+    if (t.empty()) return 0;
+    auto number = [](const std::wstring& s) {  // 1..999, else -1
+        if (s.empty() || s.size() > 3) return -1;
+        int n = 0;
+        for (wchar_t c : s) {
+            if (c < L'0' || c > L'9') return -1;
+            n = n * 10 + (c - L'0');
+        }
+        return n;
+    };
+    if (const int n = number(t); n >= 0) return n > 0 && n < 256 ? n : 0;
+    if (t.size() == 1 && t[0] >= L'A' && t[0] <= L'Z') return t[0];
+    if (t[0] == L'F') {
+        const int n = number(t.substr(1));
+        if (n >= 1 && n <= 24) return 0x70 + n - 1;
+    }
+    if (t.size() == 4 && t.starts_with(L"KEY") && number(t.substr(3)) >= 0) return t[3];
+    if (t.size() == 7 && t.starts_with(L"NUMPAD") && number(t.substr(6)) >= 0) return 0x60 + (t[6] - L'0');
+    for (const auto& k : KEY_NAMES)
+        if (t == k.name) return k.code;
+    return 0;
+}
+// what is written to the file; a key without a name here keeps its code
+inline std::wstring key_text(int code) {
+    if (code >= 'A' && code <= 'Z') return std::wstring(1, static_cast<wchar_t>(code));
+    if (code >= '0' && code <= '9') return L"KEY" + std::wstring(1, static_cast<wchar_t>(code));
+    if (code >= 0x60 && code <= 0x69) return L"NUMPAD" + std::to_wstring(code - 0x60);
+    if (code >= 0x70 && code <= 0x87) return L"F" + std::to_wstring(code - 0x70 + 1);
+    for (const auto& k : KEY_NAMES)
+        if (k.code == code) return k.name;
+    return std::to_wstring(code);
+}
 }  // namespace sh_ui

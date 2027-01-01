@@ -48,7 +48,7 @@ Press **F7** in game (default).
 - **Recent colors:** the last 5 colors you kept, under the wheel. Click one to use it again
 - The mouse needs the game in windowed or borderless mode
 - **Keep settings ON** saves your colors and applies them every time you play, while the mod is installed. **OFF** starts each game with the original colors
-- **Menu key:** press Enter on it, then press the key you want. If you forget it, set `key=118` (F7) in the ini file
+- **Menu key:** press Enter on it, then press the key you want. If you forget it, set `key=F7` in the ini file. You can type any key name there (`INSERT`, `HOME`, `PAGEUP`, `F10`, `K`...)
 - The menu key or Backspace closes the menu
 
 ## Settings file

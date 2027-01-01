@@ -523,7 +523,7 @@ void sh_file_tick()
     }
     if (g_shm.key_changed) {  // saved also with "keep" off: it is not a colour
         g_shm.key_changed = false;
-        WritePrivateProfileStringW(L"menu", L"key", std::to_wstring(g_shm.menu_key).c_str(), ini.c_str());
+        WritePrivateProfileStringW(L"menu", L"key", sh_ui::key_text(g_shm.menu_key).c_str(), ini.c_str());
         seen = stamp();
     }
     if (g_shm.history_changed) {  // saved also with "keep" off: it is not what the character wears
@@ -549,8 +549,13 @@ void sh_file_tick()
         return;
     seen = now;
     g_shm.keep = GetPrivateProfileIntW(L"menu", L"keep", 1, ini.c_str()) != 0;
-    const int key = static_cast<int>(GetPrivateProfileIntW(L"menu", L"key", VK_F7, ini.c_str()));
-    g_shm.menu_key = key > 0 && key < 256 ? key : VK_F7;
+    wchar_t key_name[32] = {};
+    GetPrivateProfileStringW(L"menu", L"key", L"F7", key_name, 32, ini.c_str());
+    const int key = sh_ui::key_code(key_name);
+    const bool usable = key && !sh_key_taken(static_cast<uint32_t>(key));
+    if (!usable)
+        logf("menu: the key in the ini file cannot be used, F7 opens the menu");
+    g_shm.menu_key = usable ? key : VK_F7;
     wchar_t history[64] = {};
     GetPrivateProfileStringW(L"menu", L"history", L"", history, 64, ini.c_str());
     g_shm.history = sh_ui::split(history);
