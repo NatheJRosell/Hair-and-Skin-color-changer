@@ -7572,7 +7572,9 @@ void VISE_CALL on_tick(void*, double dt)
         } leave;
         hh_clear_targets();
         rig::stop();
+#ifndef MODMEE_SKIN_HAIR_ONLY
         cc_force_close("Modmee's own work was cut off three times in a row");  // creator.inc: F5 must not stand there unanswered
+#endif
         clock_still::rests();
     }
 }
