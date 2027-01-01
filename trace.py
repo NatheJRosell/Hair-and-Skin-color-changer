@@ -55,3 +55,6 @@ for label, rs in (('exports', roots), ('initializers', inits)):
         x = addr if addr in prev else k; path = []
         while x is not None: path.append(syms[x][:110]); x = prev[x]
         print(f'::notice title={label} {name}::' + ' <= '.join(path[:14]))
+prev = bfs(roots + inits)
+hits = sorted({syms[k].split('@?A0x')[0][:60] for k in prev if k is not None and k in syms and re.search(r'install|_hook_done|_start@|_shutdown@|_release@|g_folders|FolderLane|CreateThread|_beginthread|thread@std|steady_thread', syms[k])})
+for n in range(0, len(hits), 25): print(f'::notice title=reach{n//25}::' + ' '.join(hits[n:n+25]))
