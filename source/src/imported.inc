@@ -160,7 +160,9 @@ bool retireSlot(int n,bool now){
     });
     return listed&&all;
 }
+#ifndef MODMEE_SKIN_HAIR_ONLY  // no imported characters in that build
 [[maybe_unused]] const bool retireHook=(::mgs::models::slots::retire=&retireSlot,true);
+#endif
 #endif
 int choice=-1;
 // Remove (F5): removePick = the slot last pressed in the list (also one that cannot load); a second press within 4 s removes.

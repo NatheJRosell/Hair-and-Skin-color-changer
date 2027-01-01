@@ -843,8 +843,17 @@ struct GameHost : mgs::ui::Host {
         return false;
     }
 };
+#ifdef MODMEE_SKIN_HAIR_ONLY
+// The editor's garment page is never opened in this build. Its two objects are named but never made: making them would
+// link the program launcher and the rest of the page into the DLL.
+alignas(GameHost) unsigned char g_host_room[sizeof(GameHost)];
+alignas(mgs::ui::Studio) unsigned char g_studio_room[sizeof(mgs::ui::Studio)];
+GameHost& g_host = reinterpret_cast<GameHost&>(g_host_room);
+mgs::ui::Studio& g_studio = reinterpret_cast<mgs::ui::Studio&>(g_studio_room);
+#else
 GameHost g_host;
 mgs::ui::Studio g_studio(g_host);
+#endif
 bool g_open = false;
 #include "garment_studio/gs_worn_view.inc"
 bool GameHost::open_options(const mgs::worn::Choice& x){
