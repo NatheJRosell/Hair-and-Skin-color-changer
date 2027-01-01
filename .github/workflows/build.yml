@@ -7,8 +7,8 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
         with:
           repository: letilav0/VISE
           ref: v1.1.0
@@ -42,7 +42,7 @@ jobs:
               hits = sorted({n for names in dlls.values() for n in names if n.startswith(watch)})
               print(f"::notice title={f.name}::{f.stat().st_size} bytes; DLLs: {', '.join(sorted(dlls))}; watched: {', '.join(hits) or 'none'}")
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: SkinHairColor
           path: out/
